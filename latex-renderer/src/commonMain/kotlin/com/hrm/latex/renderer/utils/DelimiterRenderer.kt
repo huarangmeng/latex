@@ -115,8 +115,8 @@ internal object DelimiterRenderer {
         val glyph = FontResolver.resolveDelimiterGlyph(delimiter, context.fontFamilies)
         val fontSizePx = density?.let { with(it) { context.fontSize.toPx() } }
             ?: context.fontSize.value
-        glyph.takeIf { it.isNotEmpty() }?.let { characters ->
-            context.mathFontProvider?.stretchVertical(characters.codePointAt(0), fontSizePx, targetHeight)?.let { prepared ->
+        glyph.singleOrNull()?.let { character ->
+            context.mathFontProvider?.stretchVertical(character.code, fontSizePx, targetHeight)?.let { prepared ->
                 return NodeLayout(prepared.widthPx, prepared.heightPx, prepared.baselineFromTopPx) { x, y ->
                     prepared.draw(this, context.color, x, y)
                 }

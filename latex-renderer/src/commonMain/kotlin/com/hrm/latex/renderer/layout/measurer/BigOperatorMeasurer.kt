@@ -100,9 +100,7 @@ internal class BigOperatorMeasurer : NodeMeasurer {
                 provider.displayOperatorMinHeight(fontSizePx),
                 if (isIntegral) (context.layoutHints.bigOpHeightHint ?: 0f) * MathConstants.INTEGRAL_HEIGHT_HINT_OVERSHOOT else 0f
             )
-            renderSymbol.takeIf { it.isNotEmpty() }?.let {
-                provider.stretchVertical(it.codePointAt(0), fontSizePx, minimum)
-            }
+            renderSymbol.singleOrNull()?.let { provider.stretchVertical(it.code, fontSizePx, minimum) }
         } else null
         val opLayout = if (prepared != null) {
             NodeLayout(
