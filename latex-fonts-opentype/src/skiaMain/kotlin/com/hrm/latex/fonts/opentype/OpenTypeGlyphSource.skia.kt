@@ -23,7 +23,6 @@
 package com.hrm.latex.fonts.opentype
 
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.translate
 import org.jetbrains.skia.Data
@@ -60,8 +59,8 @@ private class SkiaOpenTypeGlyphSource(
             val advance = nativeFont.getWidths(glyphIds).single()
             val bounds = nativeFont.getBounds(glyphIds).single()
             val nativePath = nativeFont.getPath(glyphIds[0]) ?: return@use null
-            // 序列化后重建 Skia Path，再交给 Compose 包装；字形资源关闭后绘制闭包仍持有独立路径。
-            val path = nativePath.use { Path.makeFromBytes(it.serializeToBytes()).asComposePath() }
+            // asComposePath 直接包装原生轮廓；Path 与 Typeface 共享 source 生命周期，不提前关闭。
+            val path = nativePath.asComposePath()
             OpenTypeGlyph(
                 advancePx = advance,
                 inkBounds = Rect(bounds.left, bounds.top, bounds.right, bounds.bottom),

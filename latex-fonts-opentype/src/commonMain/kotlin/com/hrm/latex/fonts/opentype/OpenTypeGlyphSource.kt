@@ -32,8 +32,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 /**
  * 按 glyph ID 提供可在通用 Canvas 上绘制、导出的字形；不执行文本 shaping。
  *
- * 返回的 [OpenTypeGlyph] 持有独立绘制数据，源关闭后仍可绘制。
- * 源由所属组合使用，不应并发调用 [glyph] 与 [close]。
+ * 返回的 [OpenTypeGlyph] 由源持有绘制数据；源由所属组合使用，不应在关闭后绘制或并发调用 [glyph] 与 [close]。
  */
 interface OpenTypeGlyphSource : AutoCloseable {
     val font: OpenTypeMathFont
@@ -44,7 +43,7 @@ interface OpenTypeGlyphSource : AutoCloseable {
 
 /**
  * 像素字形；[inkBounds] 以基线原点为零，保留有符号坐标，y 轴向下。
- * [draw] 同样以传入的 (x, y) 为基线原点，不依赖字体源的存活。
+ * [draw] 同样以传入的 (x, y) 为基线原点，且只能在同一字形源关闭前使用。
  */
 class OpenTypeGlyph(
     val advancePx: Float,
