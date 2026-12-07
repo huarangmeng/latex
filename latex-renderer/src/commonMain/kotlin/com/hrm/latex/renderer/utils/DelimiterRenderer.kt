@@ -112,6 +112,16 @@ internal object DelimiterRenderer {
         targetHeight: Float,
         density: Density? = null
     ): NodeLayout? {
+        val glyph = FontResolver.resolveDelimiterGlyph(delimiter, context.fontFamilies)
+        val fontSizePx = density?.let { with(it) { context.fontSize.toPx() } }
+            ?: context.fontSize.value
+        glyph.singleOrNull()?.let { character ->
+            context.mathFontProvider?.stretchVertical(character.code, fontSizePx, targetHeight)?.let { prepared ->
+                return NodeLayout(prepared.widthPx, prepared.heightPx, prepared.baselineFromTopPx) { x, y ->
+                    prepared.draw(this, context.color, x, y)
+                }
+            }
+        }
         val doubleBracket = delimiter == "⟦" || delimiter == "⟧"
         val lineCount = if (doubleBracket) 2 else verticalBarCount(delimiter) ?: return null
         val mainContext = FontResolver.delimiterContext(context, delimiter, scale = 1.0f)
@@ -122,8 +132,6 @@ internal object DelimiterRenderer {
             context.fontFamilies?.mainBytes,
             density
         )
-        val fontSizePx = density?.let { with(it) { context.fontSize.toPx() } }
-            ?: context.fontSize.value
         val strokeWidth = context.mathFontProvider?.fractionRuleThickness(fontSizePx)
             ?: fontSizePx * MathConstants.FRACTION_RULE_THICKNESS
         val geometry = calculateVerticalDelimiterGeometry(

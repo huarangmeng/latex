@@ -42,11 +42,21 @@ kotlin {
         binaries.executable()
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
         commonMain.dependencies {
             api(projects.latexRenderer)
+            implementation(libs.compose.runtime)
             implementation(libs.compose.ui)
         }
+        val skiaMain = create("skiaMain") {
+            dependsOn(commonMain.get())
+        }
+        jvmMain { dependsOn(skiaMain) }
+        appleMain { dependsOn(skiaMain) }
+        jsMain { dependsOn(skiaMain) }
+        wasmJsMain { dependsOn(skiaMain) }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
@@ -60,7 +70,7 @@ mavenPublishing {
 
     pom {
         name.set("OpenType MATH metrics for the Kotlin Multiplatform LaTeX renderer")
-        description.set("Optional bounded OpenType MATH metrics and Unicode math alphabet support; no bundled fonts or glyph outline engine.")
+        description.set("Optional bounded OpenType MATH metrics, math alphabet mapping and platform-backed vertical glyph assembly; no bundled fonts or custom outline parser.")
         inceptionYear.set("2026")
         url.set("https://github.com/huarangmeng/latex")
         licenses {

@@ -39,6 +39,12 @@ interface MathFontProvider {
         fontStyle: FontStyle?
     ): String = text
 
+    /** 返回已准备的真实纵向变体／拼装；无字形绘制后端或无对应字形时使用既有回退。 */
+    fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? = null
+
+    /** 展示模式大算子最小高度；仅在已提供字形变体后端时使用。 */
+    fun displayOperatorMinHeight(fontSizePx: Float): Float = fontSizePx
+
     fun axisHeight(fontSizePx: Float): Float
     fun fractionRuleThickness(fontSizePx: Float): Float
     fun fractionNumeratorDisplayGap(fontSizePx: Float): Float

@@ -31,7 +31,7 @@
 - 可以在这里测试各种 LaTeX 表达式的渲染效果
 - `composeApp` 已引入 KaTeX 字体资源，运行时自动加载，无需手动初始化；缺失或加载失败时回退系统字体且不再重试。强烈建议其他宿主也引入配套字体，系统字体可能出现排版差异，见[数学字体](../README_zh.md#数学字体)
 - `BasicLatexPreview` 的 `24. 主题模式` 分组覆盖主题配置，以及通过 `LatexConfig.fontFamilies` 显式选择系统字体和等宽字体的示例
-- `OpenTypeMathPreview(fontBytes, fontFamily, fallback)` 供宿主传入同一授权字体及回退字体集，展示数学字母、分式、上下标、积分和重音。它不下载或携带测试字体；目前为未执行的草稿接入示例，定界符仍使用现有回退，不代表 glyph assembly 已完成。
+- `OpenTypeMathPreview(fontBytes, fontFamily, fallback)` 供宿主传入同一授权字体及回退字体集，展示数学字母、分式、上下标、积分、重音和纵向定界符。它使用 `rememberOpenTypeGlyphSource`，有 Skia 轮廓时启用真实变体／拼装，Android 明确提示既有回退；不下载或携带测试字体。目前为未执行的草稿示例，不能作为显示效果已验证的证据。
 - `数学模式切换` 分组包含 KaTeX 字体路由、Rule 15/18、积分上下限、重音符号和定界符数学轴回归样例
 - `数学模式切换` 的 29–31 号样例覆盖二元减号、上标负号及文本连字符；`数学环境` 的 11d–11f 号样例覆盖分段函数列顺序、显式条件文字和空条件。
 - 间距示例按功能融入 `17. Spacing`、`Math atom classes`、`2. Elementary formulas` 和 `18. Math styles and metrics`，覆盖源码空白、显式间距叠加、连续正负号、关系与标点、命名运算符、颜色/字体包装、上下标，以及 `\quad` 与真实分组的区别。

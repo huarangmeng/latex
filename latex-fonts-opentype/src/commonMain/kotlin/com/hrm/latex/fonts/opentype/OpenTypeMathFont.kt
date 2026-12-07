@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.MathGlyphLayout
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.fonts.opentype.OpenTypeMathConstant.*
@@ -34,7 +35,7 @@ import com.hrm.latex.fonts.opentype.OpenTypeMathConstant.*
 /**
  * 独立 SFNT/OpenType MATH 度量资源；复制输入，拒绝缺失 MATH、损坏地址或超出资源上限的数据。
  *
- * 不加载或解析 CFF/glyf 轮廓，也不执行 shaping、MathKern 或 glyph assembly 绘制。
+ * 不加载或解析 CFF/glyf 轮廓，也不执行 shaping 或 MathKern；可选 [OpenTypeGlyphSource] 提供字形绘制。
  * 调用方应自行将同一字体加载为 Compose [FontFamily]，并负责字体许可。
  */
 class OpenTypeMathFont(bytes: ByteArray) {
@@ -75,7 +76,9 @@ class OpenTypeMathFont(bytes: ByteArray) {
     val constants: OpenTypeMathConstants get() = math.constants
     val mathMinorVersion: Int get() = math.minorVersion
 
-    /** 装配连接的最小重叠，单位为字体设计单位；本版不执行装配。 */
+    internal fun copyFontBytes(): ByteArray = resource.copyOf()
+
+    /** 装配连接的最小重叠，单位为字体设计单位。 */
     val minConnectorOverlap: Int get() = math.minConnectorOverlap
 
     /** Unicode scalar 到 glyph ID；未覆盖返回标准 .notdef ID 0，不做 shaping。 */
@@ -124,8 +127,14 @@ class OpenTypeMathFont(bytes: ByteArray) {
      *
      * 返回的 fontBytes 在本 provider 内身份稳定，调用方必须将其视为只读；
      * 它与解析资源隔离，外部修改不会污染已解析的表。无 OS/2.sxHeight 时仅 xHeight 委托 fallback。
+     * glyphs 必须属于此字体，由调用方管理生命周期；未提供时保留核心的字形回退。
      */
-    fun provider(fontFamily: FontFamily, fallback: LatexFontFamilies): MathFontProvider {
+    fun provider(
+        fontFamily: FontFamily,
+        fallback: LatexFontFamilies,
+        glyphs: OpenTypeGlyphSource? = null,
+    ): MathFontProvider {
+        require(glyphs == null || glyphs.font === this) { "Glyph source must belong to this font" }
         val delegate = katexMathFontProvider(fallback)
         val font = this
         val fontBytes = resource.copyOf()
@@ -144,6 +153,9 @@ class OpenTypeMathFont(bytes: ByteArray) {
                     italic = fontStyle != FontStyle.Normal,
                 ) else text
 
+            override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =
+                font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, minimumHeightPx)
+            override fun displayOperatorMinHeight(fontSizePx: Float) = scale(constants.displayOperatorMinHeight, fontSizePx)
             override fun axisHeight(fontSizePx: Float) = metric(AXIS_HEIGHT, fontSizePx)
             override fun fractionRuleThickness(fontSizePx: Float) = metric(FRACTION_RULE_THICKNESS, fontSizePx)
             override fun fractionNumeratorDisplayGap(fontSizePx: Float) = metric(FRACTION_NUM_DISPLAY_STYLE_GAP_MIN, fontSizePx)

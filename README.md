@@ -304,7 +304,7 @@ Reuse the config with `LatexAutoWrap`, `LatexEditor`, `rememberLatexMeasurer`, a
 
 Configure font families and their provider together, and reuse the same `LatexConfig` for measurement, rendering, editing, and export. Markdown hosts can pass that configuration without a font-specific AST or a second prose renderer.
 
-This initial integration exposes metrics supported by the existing layout contracts. Variants and assembly are metadata only, not glyph-ID rendering; MathKern and shaping are not implemented. **Builds, tests, and real-font rendering have not been run. This is not a release-ready implementation of complete OpenType math layout.** See the [module guide](latex-fonts-opentype/README.md) for usage and limits.
+This draft exposes metrics supported by the existing layout contracts and optional vertical variants/assembly using real glyph paths on Skia targets. Automatic/manual delimiters and display-style symbol operators reuse prepared geometry. Android retains the existing fallback to preserve screen/SVG drawing contracts. Radical joins, horizontal assembly, MathKern, and shaping are not implemented. **Builds, tests, and real-font rendering have not been run. This is not a release-ready implementation of complete OpenType math layout.** See the [module guide](latex-fonts-opentype/README.md) for usage and limits.
 
 ### Theme Configuration
 

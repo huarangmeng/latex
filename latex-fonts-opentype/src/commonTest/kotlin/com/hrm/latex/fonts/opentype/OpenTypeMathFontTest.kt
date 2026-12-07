@@ -113,6 +113,33 @@ class OpenTypeMathFontTest {
     }
 
     @Test
+    fun verticalAssemblyUsesBottomToTopOriginsAndBoundedExtenders() {
+        val bottom = OpenTypeMathGlyphPart(1, 50, 50, 200, false)
+        val extender = OpenTypeMathGlyphPart(2, 50, 50, 400, true)
+        val top = OpenTypeMathGlyphPart(3, 50, 50, 200, false)
+        val assembly = OpenTypeMathGlyphAssembly(0, listOf(bottom, extender, top))
+        val plan = requireNotNull(planVerticalGlyphAssembly(assembly, 20, 1100.0))
+        assertEquals(listOf(bottom, extender, extender, top), plan.parts)
+        assertEquals(0.0, plan.origins.first())
+        assertTrue((1 until plan.origins.size).all { plan.origins[it] > plan.origins[it - 1] })
+        assertTrue(plan.origins.last() + top.fullAdvance >= 1100.0 - 1e-8)
+        for (index in 0 until plan.parts.lastIndex) {
+            val overlap = plan.parts[index].fullAdvance - (plan.origins[index + 1] - plan.origins[index])
+            assertTrue(overlap in 20.0..50.0)
+        }
+        assertNull(planVerticalGlyphAssembly(assembly, 51, 1100.0))
+        assertNull(planVerticalGlyphAssembly(assembly, 20, Double.POSITIVE_INFINITY))
+        assertNull(planVerticalGlyphAssembly(assembly, 20, 1e20))
+    }
+
+    @Test
+    fun metricsOnlyProviderDoesNotPretendToProvideGlyphPaths() {
+        val font = OpenTypeMathFont(fixture())
+        val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies())
+        assertNull(provider.stretchVertical(0x1d465, 20f, 100f))
+    }
+
+    @Test
     fun rejectsMissingMathAndMalformedOffsetsFormatsAndCounts() {
         val missingMath = fixture().also { it.put32(12 + 3 * 16, tag("NONE")) }
         assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(missingMath) }

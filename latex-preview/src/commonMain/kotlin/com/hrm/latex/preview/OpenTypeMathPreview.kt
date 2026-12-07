@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.hrm.latex.fonts.opentype.OpenTypeMathFont
+import com.hrm.latex.fonts.opentype.rememberOpenTypeGlyphSource
 import com.hrm.latex.renderer.Latex
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -48,21 +49,22 @@ fun OpenTypeMathPreview(
     modifier: Modifier = Modifier
 ) {
     val font = remember(fontBytes) { OpenTypeMathFont(fontBytes) }
-    val config = remember(font, fontFamily, fallback) {
+    val glyphs = rememberOpenTypeGlyphSource(font)
+    val config = remember(font, fontFamily, fallback, glyphs) {
         LatexConfig(
             fontFamilies = font.fontFamilies(fontFamily, fallback),
-            mathFontProvider = font.provider(fontFamily, fallback)
+            mathFontProvider = font.provider(fontFamily, fallback, glyphs)
         )
     }
     val examples = listOf(
-        "Math alphabet and upright text" to "x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x}+\mathit{x}",
-        "Fractions and scripts" to "\frac{x_i^2+\alpha}{1+\frac{1}{n}}+\sum_{i=1}^{n}a_i",
-        "Limits and integral" to "\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}",
-        "Accent attachment" to "\hat{x}+\vec{v}+\overline{AB}",
-        "Delimiter fallback (not glyph assembly)" to "\left(\frac{a}{b}\right)"
+        "Math alphabet and upright text" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x}+\mathit{x}""",
+        "Fractions and scripts" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+\sum_{i=1}^{n}a_i""",
+        "Limits and integral" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",
+        "Accent attachment" to """\hat{x}+\vec{v}+\overline{AB}""",
+        "Vertical variant and assembly" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)"""
     )
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("OpenType MATH metrics: draft integration; glyph assembly is not implemented")
+        Text(if (glyphs == null) "OpenType metrics; this platform uses the existing delimiter fallback" else "OpenType metrics and vertical glyph assembly (draft, not verified)")
         examples.forEach { (title, latex) ->
             Text(title)
             Latex(latex, config = config)
