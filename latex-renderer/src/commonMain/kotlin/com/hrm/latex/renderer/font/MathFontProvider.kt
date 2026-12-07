@@ -23,9 +23,22 @@
 package com.hrm.latex.renderer.font
 
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 
-/** KaTeX TTF 字体度量的统一入口。 */
-internal interface MathFontProvider {
+/** 数学字体度量；不依赖具体字体格式，可由可选模块提供。数值均为布局像素。 */
+interface MathFontProvider {
+    /** 配套 KaTeX Size 字体只能用于其原有的字形编码。 */
+    val usesKaTeXSizeFonts: Boolean get() = true
+
+    /** 数学字母可映射到字体中的真实样式字形；普通文本与正体命令不参与转换。 */
+    fun transformText(
+        text: String,
+        role: MathFontRole,
+        fontWeight: FontWeight?,
+        fontStyle: FontStyle?
+    ): String = text
+
     fun axisHeight(fontSizePx: Float): Float
     fun fractionRuleThickness(fontSizePx: Float): Float
     fun fractionNumeratorDisplayGap(fontSizePx: Float): Float
@@ -60,7 +73,7 @@ internal interface MathFontProvider {
     fun fontBytes(role: MathFontRole): ByteArray?
 }
 
-/** KaTeX 字体集中的字形角色。 */
+/** 数学字体的排版角色；具体字体映射由 provider 提供。 */
 enum class MathFontRole {
     ROMAN,
     MATH_ITALIC,

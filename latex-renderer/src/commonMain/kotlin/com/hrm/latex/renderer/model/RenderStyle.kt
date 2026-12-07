@@ -236,6 +236,8 @@ data class LatexConfig(
     val fontFamilies: LatexFontFamilies? = null,
     /** 供 \includegraphics 查找的已解码图片。内容变化时传入新的映射。 */
     val images: Map<String, ImageBitmap> = emptyMap(),
+    /** 显式数学度量与 [fontFamilies] 配套使用；null 保持 KaTeX 默认排版。切换字体时替换两者。 */
+    val mathFontProvider: MathFontProvider? = null,
 )
 
 /**
@@ -405,7 +407,8 @@ internal fun LatexConfig.toContext(
 
     val resolvedFontFamilies = this.fontFamilies ?: fontFamilies
     // 仅复用与最终字体集一致的 provider，避免同步测量/导出覆盖字体时混用度量。
-    val resolvedProvider = provider?.takeIf { resolvedFontFamilies == fontFamilies }
+    val resolvedProvider = mathFontProvider
+        ?: provider?.takeIf { resolvedFontFamilies == fontFamilies }
         ?: MathFontProviderFactory.create(resolvedFontFamilies)
 
     return RenderContext(

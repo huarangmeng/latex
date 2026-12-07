@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.renderer.export.LatexExporterState
+import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.measure.LatexMeasurerState
@@ -48,6 +49,21 @@ class LatexFontConfigTest {
             FontFamily.Monospace,
             assertNotNull(context.mathFontProvider).fontFamilyFor(MathFontRole.ROMAN)
         )
+    }
+
+    @Test
+    fun explicitMetricsProviderSurvivesContextCreation() {
+        val defaults = MathFontProviderFactory.create(serif)
+        val provider = object : MathFontProvider by defaults {
+            override fun axisHeight(fontSizePx: Float) = fontSizePx * 0.3f
+        }
+        val context = LatexConfig(fontFamilies = serif, mathFontProvider = provider).toContext(
+            isDark = false,
+            fontFamilies = monospace,
+            provider = MathFontProviderFactory.create(monospace)
+        )
+        assertSame(provider, context.mathFontProvider)
+        assertEquals(6f, provider.axisHeight(20f))
     }
 
     @Test

@@ -1,0 +1,283 @@
+/*
+ * Copyright (c) 2026 huarangmeng
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package com.hrm.latex.fonts.opentype
+
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.model.systemLatexFontFamilies
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class OpenTypeMathFontTest {
+    @Test
+    fun readsUnitsCoverageAndVariantMetadataFromAnOwnedResource() {
+        val bytes = fixture()
+        val font = OpenTypeMathFont(bytes)
+        bytes.fill(0)
+        assertEquals(1000, font.unitsPerEm)
+        assertEquals(250, font.constants[OpenTypeMathConstant.AXIS_HEIGHT])
+        assertEquals(80, font.constants.scriptPercentScaleDown)
+        assertEquals(6, font.glyphId(0x1d465))
+        assertEquals(0, font.glyphId('z'.code))
+        assertEquals(40, font.italicCorrection(6))
+        assertEquals(0, font.italicCorrection(3))
+        assertEquals(280, font.topAccentAttachment(2))
+        assertEquals(520, font.topAccentAttachment(6))
+        assertNull(font.topAccentAttachment(3))
+        assertEquals(20, font.minConnectorOverlap)
+        val construction = requireNotNull(font.variants(6))
+        assertEquals(listOf(OpenTypeMathVariant(6, 800), OpenTypeMathVariant(7, 1200)), construction.variants)
+        val assembly = requireNotNull(construction.assembly)
+        assertEquals(30, assembly.italicCorrection)
+        assertTrue(assembly.parts.first().isExtender)
+        assertEquals(9, assembly.parts.last().glyphId)
+        assertNull(font.variants(6, vertical = false))
+    }
+
+    @Test
+    fun cmap4AppliesRangeOffsetAndDeltaWithoutExpandingUnicode() {
+        val font = OpenTypeMathFont(fixture(format4 = true))
+        assertEquals(2, font.glyphId('A'.code))
+        assertEquals(0, font.glyphId('B'.code))
+        assertEquals(0, font.glyphId(0xffff))
+        assertEquals(0, font.glyphId(0x1d465))
+        assertFailsWith<IllegalArgumentException> { font.glyphId(0xd800) }
+    }
+
+    @Test
+    fun providerUsesMathMetricsButPreservesOtherFontRolesAndSizeFamilies() {
+        val fallback = systemLatexFontFamilies().copy(
+            ams = FontFamily.Monospace, amsBytes = byteArrayOf(1),
+            size1 = FontFamily.SansSerif, size1Bytes = byteArrayOf(2),
+        )
+        val font = OpenTypeMathFont(fixture())
+        val provider = font.provider(FontFamily.Serif, fallback)
+        assertFalse(provider.usesKaTeXSizeFonts)
+        assertEquals(25f, provider.axisHeight(100f), 0.0001f)
+        assertEquals(4f, provider.fractionRuleThickness(100f), 0.0001f)
+        assertEquals(43f, provider.xHeight(100f), 0.0001f)
+        val x = unicode(0x1d465)
+        assertEquals(4f, provider.italicCorrection(x, 100f), 0.0001f)
+        assertEquals(52f, provider.topAccentAttachment(x, 100f, 60f), 0.0001f)
+        assertEquals(30f, provider.topAccentAttachment("z", 100f, 60f), 0.0001f)
+        assertSame(provider.fontBytes(MathFontRole.ROMAN), provider.fontBytes(MathFontRole.MATH_ITALIC))
+        assertSame(fallback.amsBytes, provider.fontBytes(MathFontRole.BLACKBOARD_BOLD))
+        assertEquals(fallback.ams, provider.fontFamilyFor(MathFontRole.BLACKBOARD_BOLD))
+        assertEquals(FontFamily.Serif, provider.fontFamilyFor(MathFontRole.DELIMITER))
+        assertEquals(x, provider.transformText("x", MathFontRole.MATH_ITALIC, null, null))
+        assertEquals("x", provider.transformText("x", MathFontRole.ROMAN, FontWeight.Bold, FontStyle.Italic))
+        assertEquals(unicode(0x1d431), provider.transformText("x", MathFontRole.MATH_ITALIC, FontWeight.Bold, FontStyle.Normal))
+        val families = font.fontFamilies(FontFamily.Serif, fallback)
+        assertEquals(FontFamily.Serif, families.main)
+        assertSame(families.mainBytes, families.mathBytes)
+        assertSame(fallback.size1Bytes, families.size1Bytes)
+        assertEquals(fallback.size1, families.size1)
+    }
+
+    @Test
+    fun mathAlphabetHandlesGreekPlanckHAndUtf16WithoutChangingOtherText() {
+        assertEquals(unicode(0x1d434, 0x210e, 0x1d465), mathAlphabet("Ahx"))
+        assertEquals(unicode(0x1d400, 0x1d421, 0x1d431), mathAlphabet("Ahx", bold = true, italic = false))
+        assertEquals(unicode(0x1d468, 0x1d489, 0x1d499), mathAlphabet("Ahx", bold = true))
+        assertEquals(unicode(0x1d6e2, 0x1d70d, 0x1d6fa, 0x1d717, 0x1d715), mathAlphabet("ΑςΩϑ∂"))
+        assertEquals("xα", mathAlphabet("xα", italic = false))
+        val unchanged = "123 + 中文 " + unicode(0x1f642, 0x1d465) + "\ud800"
+        assertEquals(unchanged, mathAlphabet(unchanged))
+    }
+
+    @Test
+    fun rejectsMissingMathAndMalformedOffsetsFormatsAndCounts() {
+        val missingMath = fixture().also { it.put32(12 + 3 * 16, tag("NONE")) }
+        assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(missingMath) }
+        val mutations: List<(ByteArray) -> Unit> = listOf(
+            { it.put32(12 + 3 * 16 + 8, 0x80000000L) },
+            { it.put32(12 + 3 * 16 + 12, 0xffffffffL) },
+            { it.put16(tableOffset(it, 3) + 4, 0) },
+            { it.put16(tableOffset(it, 3) + 240, 99) },
+            { it.put16(tableOffset(it, 3) + 268, 1) },
+            { it.put16(tableOffset(it, 3) + 238, 0xffff) },
+            { it.put16(tableOffset(it, 3) + 282, 0xffff) },
+            { it.put32(tableOffset(it, 2) + 24, 0xffffffffL) },
+        )
+        for (mutate in mutations) {
+            val bytes = fixture().also(mutate)
+            assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(bytes) }
+        }
+        assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(fixture().dropLast(1).toByteArray()) }
+        val badRange = fixture(format4 = true).also { it.put16(tableOffset(it, 2) + 12 + 28, 0xfffe) }
+        assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(badRange) }
+    }
+}
+
+/** 手工构造只含表元数据的小 SFNT，不含下载字体、轮廓或第三方字体资源。 */
+private fun fixture(format4: Boolean = false): ByteArray {
+    val head = ByteArray(54).also {
+        it.put32(0, 0x10000)
+        it.put32(12, 0x5f0f3cf5)
+        it.put16(18, 1000)
+    }
+    val maxp = ByteArray(6).also { it.put32(0, 0x5000); it.put16(4, 16) }
+    val math = ByteArray(332).also {
+        it.put16(0, 1)
+        it.put16(4, 10)
+        it.put16(6, 224)
+        it.put16(8, 276)
+        it.put16(10, 80)
+        it.put16(12, 60)
+        it.put16(16, 1500)
+        it.put16(18 + OpenTypeMathConstant.AXIS_HEIGHT.ordinal * 4, 250)
+        it.put16(18 + OpenTypeMathConstant.FRACTION_RULE_THICKNESS.ordinal * 4, 40)
+        it.put16(222, 60)
+        it.put16(224, 8)
+        it.put16(226, 24)
+        // Italic correction: format 1 Coverage, glyph 6 -> 40.
+        it.put16(232, 8)
+        it.put16(234, 1)
+        it.put16(236, 40)
+        it.put16(240, 1)
+        it.put16(242, 1)
+        it.put16(244, 6)
+        // Top accent: format 2 Coverage, two nonadjacent single-glyph ranges.
+        it.put16(248, 12)
+        it.put16(250, 2)
+        it.put16(252, 280)
+        it.put16(256, 520)
+        it.put16(260, 2)
+        it.put16(262, 2)
+        it.put16(264, 2)
+        it.put16(266, 2)
+        it.put16(270, 6)
+        it.put16(272, 6)
+        it.put16(274, 1)
+        // One vertical construction, two ready-made variants and two assembly parts.
+        it.put16(276, 20)
+        it.put16(278, 12)
+        it.put16(282, 1)
+        it.put16(286, 18)
+        it.put16(288, 1)
+        it.put16(290, 1)
+        it.put16(292, 6)
+        it.put16(294, 12)
+        it.put16(296, 2)
+        it.put16(298, 6)
+        it.put16(300, 800)
+        it.put16(302, 7)
+        it.put16(304, 1200)
+        it.put16(306, 30)
+        it.put16(310, 2)
+        repeat(2) { index ->
+            val record = 312 + index * 10
+            it.put16(record, 8 + index)
+            it.put16(record + 2, 100)
+            it.put16(record + 4, 100)
+            it.put16(record + 6, 700)
+            it.put16(record + 8, if (index == 0) 1 else 0)
+        }
+    }
+    val os2 = ByteArray(88).also { it.put16(0, 2); it.put16(86, 430) }
+    val tables = listOf("head" to head, "maxp" to maxp, "cmap" to cmapFixture(format4), "MATH" to math, "OS/2" to os2)
+    val size = 12 + tables.size * 16 + tables.sumOf { (_, data) -> (data.size + 3) / 4 * 4 }
+    return ByteArray(size).also { file ->
+        file.put32(0, 0x4f54544f)
+        file.put16(4, tables.size)
+        var offset = 12 + tables.size * 16
+        tables.forEachIndexed { index, (name, data) ->
+            val record = 12 + index * 16
+            file.put32(record, tag(name))
+            file.put32(record + 8, offset.toLong())
+            file.put32(record + 12, data.size.toLong())
+            data.copyInto(file, offset)
+            offset += (data.size + 3) / 4 * 4
+        }
+    }
+}
+
+private fun cmapFixture(format4: Boolean): ByteArray {
+    val subtable = if (format4) ByteArray(34).also {
+        it.put16(0, 4)
+        it.put16(2, it.size)
+        it.put16(6, 4)
+        it.put16(8, 4)
+        it.put16(10, 1)
+        it.put16(14, 65)
+        it.put16(16, 0xffff)
+        it.put16(20, 65)
+        it.put16(22, 0xffff)
+        it.put16(24, 1)
+        it.put16(26, 1)
+        it.put16(28, 4)
+        it.put16(32, 1)
+    } else ByteArray(76).also {
+        it.put16(0, 12)
+        it.put32(4, it.size.toLong())
+        it.put32(12, 5)
+        listOf(65 to 2, 104 to 3, 120 to 4, 0x210e to 5, 0x1d465 to 6).forEachIndexed { index, (cp, glyph) ->
+            val record = 16 + index * 12
+            it.put32(record, cp.toLong())
+            it.put32(record + 4, cp.toLong())
+            it.put32(record + 8, glyph.toLong())
+        }
+    }
+    return ByteArray(12 + subtable.size).also {
+        it.put16(2, 1)
+        it.put16(4, 3)
+        it.put16(6, if (format4) 1 else 10)
+        it.put32(8, 12)
+        subtable.copyInto(it, 12)
+    }
+}
+
+private fun ByteArray.put16(offset: Int, value: Int) {
+    this[offset] = (value ushr 8).toByte()
+    this[offset + 1] = value.toByte()
+}
+
+private fun ByteArray.put32(offset: Int, value: Long) {
+    put16(offset, (value ushr 16).toInt())
+    put16(offset + 2, value.toInt())
+}
+
+private fun tableOffset(bytes: ByteArray, index: Int): Int {
+    val offset = 12 + index * 16 + 8
+    var result = 0
+    repeat(4) { result = (result shl 8) or (bytes[offset + it].toInt() and 0xff) }
+    return result
+}
+
+private fun tag(name: String): Long = name.fold(0L) { value, char -> (value shl 8) or char.code.toLong() }
+
+private fun unicode(vararg codePoints: Int): String = buildString {
+    for (cp in codePoints) {
+        if (cp <= 0xffff) append(cp.toChar()) else {
+            append((0xd800 + ((cp - 0x10000) ushr 10)).toChar())
+            append((0xdc00 + ((cp - 0x10000) and 0x3ff)).toChar())
+        }
+    }
+}

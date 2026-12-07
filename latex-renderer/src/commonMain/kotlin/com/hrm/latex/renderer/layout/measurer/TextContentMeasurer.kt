@@ -34,11 +34,13 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.FontVariant
 import com.hrm.latex.renderer.model.MathStyle
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.textStyle
+import com.hrm.latex.renderer.utils.FontCategory
 import com.hrm.latex.renderer.utils.FontResolver
 import com.hrm.latex.renderer.utils.InkBoundsEstimator
 import com.hrm.latex.renderer.utils.MathConstants
@@ -88,7 +90,8 @@ internal class TextContentMeasurer : NodeMeasurer {
                     node.op,
                     context.copy(
                         fontStyle = FontStyle.Normal,
-                        fontFamily = context.fontFamilies?.main ?: context.fontFamily
+                        fontFamily = context.fontFamilies?.main ?: context.fontFamily,
+                        inTextMode = true
                     ),
                     measurer,
                     density
@@ -106,7 +109,8 @@ internal class TextContentMeasurer : NodeMeasurer {
                     node.name,
                     context.copy(
                         fontStyle = FontStyle.Normal,
-                        fontFamily = context.fontFamilies?.main ?: context.fontFamily
+                        fontFamily = context.fontFamilies?.main ?: context.fontFamily,
+                        inTextMode = true
                     ),
                     measurer,
                     density
@@ -143,6 +147,25 @@ internal class TextContentMeasurer : NodeMeasurer {
                 context
             }
 
+        val provider = context.mathFontProvider
+        if (provider != null && !provider.usesKaTeXSizeFonts && !context.inTextMode &&
+            context.fontVariant == FontVariant.NORMAL &&
+            (context.fontFamily == context.fontFamilies?.main || context.fontFamily == context.fontFamilies?.math)
+        ) {
+            val role = if (context.fontStyle == FontStyle.Italic || context.fontWeight == FontWeight.Bold) {
+                MathFontRole.MATH_ITALIC
+            } else MathFontRole.ROMAN
+            val displayText = provider.transformText(transformedText, role, context.fontWeight, context.fontStyle)
+            val style = resolvedStyle.copy(
+                fontFamily = provider.fontFamilyFor(role),
+                fontStyle = if (displayText != transformedText) FontStyle.Normal else resolvedStyle.fontStyle,
+                fontWeight = if (displayText != transformedText) FontWeight.Normal else resolvedStyle.fontWeight
+            )
+            return measureAnnotatedText(
+                displayText, style, measurer, density, provider.fontBytes(role),
+                if (role == MathFontRole.MATH_ITALIC) provider.italicCorrection(displayText, with(density) { context.fontSize.toPx() }) else 0f
+            )
+        }
         return measureAnnotatedText(transformedText, resolvedStyle, measurer, density)
     }
 
@@ -158,25 +181,34 @@ internal class TextContentMeasurer : NodeMeasurer {
             // 使用 KaTeX 字体渲染（标准 Unicode 编码）
             val fontFamily = FontResolver.getFontForSymbol(symbolInfo, context.fontFamilies)
             val resolvedStyle = context.copy(
-                fontStyle = symbolInfo.fontStyle,
+                fontStyle = if (context.mathFontProvider?.usesKaTeXSizeFonts == false) {
+                    context.fontStyle ?: symbolInfo.fontStyle
+                } else symbolInfo.fontStyle,
                 fontFamily = fontFamily ?: context.fontFamily
             )
 
-            val isMathItalic = symbolInfo.fontCategory == com.hrm.latex.renderer.utils.FontCategory.MATH_ITALIC
+            val isMathItalic = symbolInfo.fontCategory == FontCategory.MATH_ITALIC
+            val role = if (isMathItalic) MathFontRole.MATH_ITALIC else MathFontRole.ROMAN
+            val provider = context.mathFontProvider
+            val displayText = if (isMathItalic) {
+                provider?.transformText(symbolInfo.texGlyph, role, context.fontWeight, resolvedStyle.fontStyle) ?: symbolInfo.texGlyph
+            } else symbolInfo.texGlyph
+            val glyphStyle = if (displayText != symbolInfo.texGlyph) resolvedStyle.copy(
+                fontFamily = provider?.fontFamilyFor(role) ?: resolvedStyle.fontFamily,
+                fontWeight = FontWeight.Normal,
+                fontStyle = FontStyle.Normal
+            ) else resolvedStyle
             val correction = if (isMathItalic) {
-                context.mathFontProvider?.italicCorrection(symbolInfo.texGlyph, with(density) { context.fontSize.toPx() }) ?: 0f
+                provider?.italicCorrection(displayText, with(density) { context.fontSize.toPx() }) ?: 0f
             } else 0f
             val bytes = when (symbolInfo.fontCategory) {
-                com.hrm.latex.renderer.utils.FontCategory.MATH_ITALIC ->
-                    context.fontFamilies?.mathBytes
-                com.hrm.latex.renderer.utils.FontCategory.BLACKBOARD_BOLD ->
-                    context.fontFamilies?.amsBytes
-                com.hrm.latex.renderer.utils.FontCategory.EXTENSION ->
-                    context.fontFamilies?.size1Bytes
+                FontCategory.MATH_ITALIC -> provider?.fontBytes(role) ?: context.fontFamilies?.mathBytes
+                FontCategory.BLACKBOARD_BOLD -> context.fontFamilies?.amsBytes
+                FontCategory.EXTENSION -> context.fontFamilies?.size1Bytes
                 else -> context.fontFamilies?.mainBytes
             }
             return measureAnnotatedText(
-                symbolInfo.texGlyph, resolvedStyle, measurer, density, bytes, correction
+                displayText, glyphStyle, measurer, density, bytes, correction
             )
         }
 
@@ -217,13 +249,19 @@ internal class TextContentMeasurer : NodeMeasurer {
             while (end < text.length && text[end].isLetter() == mathRun) end++
             val run = text.substring(start, end)
             if (mathRun) {
-                val correction = context.mathFontProvider?.italicCorrection(run, fontSizePx) ?: 0f
+                val provider = context.mathFontProvider
+                val displayText = provider?.transformText(run, MathFontRole.MATH_ITALIC, context.fontWeight, FontStyle.Italic) ?: run
+                val correction = provider?.italicCorrection(displayText, fontSizePx) ?: 0f
                 layouts += measureAnnotatedText(
-                    run,
-                    context.copy(fontFamily = families.math, fontStyle = FontStyle.Italic),
+                    displayText,
+                    context.copy(
+                        fontFamily = provider?.fontFamilyFor(MathFontRole.MATH_ITALIC) ?: families.math,
+                        fontStyle = if (displayText != run) FontStyle.Normal else FontStyle.Italic,
+                        fontWeight = if (displayText != run) FontWeight.Normal else context.fontWeight
+                    ),
                     measurer,
                     density,
-                    families.mathBytes,
+                    provider?.fontBytes(MathFontRole.MATH_ITALIC) ?: families.mathBytes,
                     correction
                 )
             } else {

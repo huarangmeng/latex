@@ -293,6 +293,14 @@ commonMain.dependencies {
 将同一份 config 传给 `LatexAutoWrap`、`LatexEditor`、`rememberLatexMeasurer` 和
 `rememberLatexExporter`，即可保持字体一致。
 
+### 可选 OpenType MATH 度量（草稿）
+
+`latex-fonts-opentype` 为宿主自行加载的 NCM、STIX 等字体提供有界 MATH/cmap 解析、数学字母映射及可注入的 `MathFontProvider`。默认 renderer 不依赖该模块；不配置 `LatexConfig.mathFontProvider` 时仍使用既有 KaTeX 排版。
+
+字体和 provider 应成对配置，测量、绘制、编辑器及导出复用同一份 `LatexConfig`。Markdown 宿主可直接传递该配置，无需增加特定字体的 Markdown AST 或第二套正文引擎。
+
+本版只接入已有布局接口可表达的度量；伸展变体和 assembly 仅可查询元数据，尚未按 glyph ID 绘制，不包含 MathKern／shaping。**未执行构建、测试或真实字体效果验证，不作为完整 OpenType 数学排版支持发布。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
+
 ### 主题配置
 
 使用 `LatexTheme` 控制公式的前景色和背景色：

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.parser.model.LatexNode.Accent.AccentType
 import com.hrm.latex.renderer.font.KaTeXFontMetrics
 import com.hrm.latex.renderer.layout.NodeLayout
@@ -171,7 +172,10 @@ internal class AccentMeasurer : NodeMeasurer {
         val baseChar = singleBaseCharacter(node.content)
         val glyphAdvance = (contentLayout.width - contentLayout.italicCorrection).coerceAtLeast(0f)
         val attachment = if (baseChar != null) {
-            context.mathFontProvider?.topAccentAttachment(baseChar, fontSizePx, glyphAdvance)
+            context.mathFontProvider?.let { provider ->
+                val glyph = provider.transformText(baseChar, MathFontRole.MATH_ITALIC, context.fontWeight, context.fontStyle)
+                provider.topAccentAttachment(glyph, fontSizePx, glyphAdvance)
+            }
                 ?.takeIf { it >= 0f } ?: glyphAdvance / 2f
         } else {
             contentLayout.width / 2f
@@ -218,7 +222,10 @@ internal class AccentMeasurer : NodeMeasurer {
         val glyphAdvance = (contentLayout.width - contentLayout.italicCorrection).coerceAtLeast(0f)
         val baseChar = singleBaseCharacter(contentNode)
         val attachment = baseChar?.let {
-            context.mathFontProvider?.topAccentAttachment(it, fontSizePx, glyphAdvance)
+            context.mathFontProvider?.let { provider ->
+                val glyph = provider.transformText(it, MathFontRole.MATH_ITALIC, context.fontWeight, context.fontStyle)
+                provider.topAccentAttachment(glyph, fontSizePx, glyphAdvance)
+            }
                 ?.takeIf { value -> value >= 0f }
         } ?: glyphAdvance / 2f
 

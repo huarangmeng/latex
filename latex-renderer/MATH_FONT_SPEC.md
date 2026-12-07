@@ -13,6 +13,12 @@
 显式配置 `systemLatexFontFamilies()` 可以跳过默认资源加载。布局、绘制和导出使用同一份
 解析后的字体配置；KaTeX 的字形度量适用于配套 TTF，系统字体可能存在排版差异。
 
+## 可选外部度量
+
+`LatexConfig.mathFontProvider` 可显式提供与 `fontFamilies` 配套的 `MathFontProvider`，优先于默认工厂。测量与导出也使用该配置；provider 身份参与现有布局缓存键，切换字体时应替换 provider 与字体配置。
+
+`latex-fonts-opentype` 提供首版 MATH 度量及数学 Unicode 字母适配，不由 renderer 默认引入。以下 KaTeX 测量规则仍描述默认路径，不表示任意 OpenType 字体的伸展字形或 MathKern 已实现。详细边界见[模块说明](../latex-fonts-opentype/README.md)。
+
 ## 字体角色
 
 | 内容 | KaTeX 字体 |

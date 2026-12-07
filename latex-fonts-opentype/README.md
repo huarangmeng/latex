@@ -1,0 +1,82 @@
+# latex-fonts-opentype
+
+可选的 Kotlin Multiplatform **OpenType MATH 度量与数学 Unicode 字母**模块。用于调用方自行加载的 New Computer Modern、STIX Two Math 等带 `MATH` 表的独立 `.otf` / `.ttf` 字体；模块不附带字体，也不下载字体。
+
+这是度量接入的首版，不是完整 OpenType 数学排版或字形绘制引擎，不承诺与 TeX 或其他排版引擎等价。`latex-renderer` 不依赖此模块，不使用它时默认字体行为不变。
+
+## 接入
+
+```kotlin
+implementation("io.github.huarangmeng:latex-fonts-opentype:$latexVersion")
+```
+
+在平台已有的字体加载路径中，将**相同字体文件**加载为 Compose `FontFamily`，并将字节交给 `OpenTypeMathFont`。字体授权与平台加载方式由调用方管理。
+
+```kotlin
+import androidx.compose.ui.text.font.FontFamily
+import com.hrm.latex.fonts.opentype.OpenTypeMathFont
+import com.hrm.latex.renderer.model.LatexConfig
+import com.hrm.latex.renderer.model.LatexFontFamilies
+
+fun openTypeConfig(
+    bytes: ByteArray,
+    family: FontFamily,
+    fallback: LatexFontFamilies,
+): LatexConfig {
+    val font = OpenTypeMathFont(bytes)
+    return LatexConfig(
+        fontFamilies = font.fontFamilies(family, fallback),
+        mathFontProvider = font.provider(family, fallback),
+    )
+}
+```
+
+解析与 provider 应由调用方缓存，不要在每次排版时重新读取或解析字体。`fontFamilies()` **只替换 main/math 及对应字节**，保留 AMS、花体、无衬线、等宽与 Size 系列；不是整套字体集替换。provider 的 ROMAN、MATH_ITALIC、LARGE_OPERATOR、DELIMITER 使用传入的 family，其他角色委托 fallback。
+
+构造时复制输入资源。provider 与 `fontFamilies()` 各取得独立资源副本，其中 main/math 共用同一数组；每个 provider 的 `fontBytes()` 返回身份稳定的数组，供既有原生字体缓存使用。调用方必须将这些数组视为只读；修改它们不会修改私有解析数据，但会使绘制资源与度量不一致。
+
+## 数据 API
+
+- `unitsPerEm` 来自 `head`，`glyphCount` 来自 `maxp`。
+- `glyphId(codePoint)` 使用一个优先选中的 Unicode cmap：format 12 优先，否则 format 4。缺字返回 `.notdef` ID 0；非法 Unicode scalar 抛 `IllegalArgumentException`。不合并子表，不执行 shaping。
+- `constants[OpenTypeMathConstant.AXIS_HEIGHT]` 等返回标准 MathValueRecord 的**字体设计单位**。脚本缩放百分比、最小显示算子高度与根指数百分比作为独立属性提供。百分比不是 em 长度。
+- `italicCorrection(glyphId)` 在未覆盖时按标准返回 0；`topAccentAttachment(glyphId)` 在未覆盖时返回 null，provider 使用 advance / 2。
+- `isExtendedShape(glyphId)` 查询 ExtendedShape Coverage。
+- `variants(glyphId, vertical = true)` 查询现成变体和可选 assembly 的 parts/connector/extender 元数据。所有长度为设计单位；这些 ID **不是 Unicode 码点**，不会自动转换为可绘制字符串。
+
+provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间隙/线宽、上下限间隙等可对应的 MATH 常量按 `value / unitsPerEm * fontSizePx` 接入现有接口。`OS/2` 版本至少为 2 且 `sxHeight` 为正时采用该 x-height，否则仅 xHeight 使用 fallback 的默认度量。italic/top accent 查询使用传入的实际 glyph 文本末尾码点，支持非 BMP 代理对；不推断连字或复杂 shaping 结果。
+
+## 数学字母
+
+`mathAlphabet(text, bold = false, italic = true)` 是无字体和平台依赖的纯函数，按 Unicode Mathematical Alphanumeric Symbols 编码映射：
+
+- ASCII 拉丁字母：italic、upright bold、bold italic；斜体 `h` 使用 U+210E，而非保留的 U+1D455。
+- 常见希腊字母、final sigma、数学 theta/epsilon/phi 等变体以及 ∂、∇；普通 italic 还包含 dotless i/j。
+- 数字、标点、其他文字及已映射的数学字符保持不变，不做 normalization，安全保留其他非 BMP 字符和未配对代理项。
+
+provider **只在 `MATH_ITALIC` 角色**调用此函数：默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体；至少 SemiBold 的字重选择粗体字形。ROMAN / `\mathrm`、普通文本及其他 fallback 角色不会因此转换。这里只复用既有字体样式命令，不增加 parser AST。
+
+## 解析边界
+
+依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现，不使用其他数学引擎源码或新增第三方依赖。
+
+- 仅接收 standalone SFNT，签名为 TrueType 1.0 或 OTTO；不解压 TTC、WOFF、WOFF2。
+- MATH 支持兼容 1.x 布局（至少 1.0），校验头部三个必需子表地址；不猜测未来主版本格式。
+- Coverage format 1/2、Unicode cmap format 4/12；format 4 按需查询段及 range offset，format 12 二分查找范围，不展开整个 Unicode。
+- 文件最多 32 MiB，SFNT 表与 cmap encoding 记录各最多 4096，cmap 12 最多 65536 个 group，每个 glyph 最多 4096 个 variant / assembly part，解析记录总预算 1000000。
+- 32 位偏移先按无符号数保留为 Long，校验表内范围后才收窄；计数必须容纳于所属表剩余字节。重复表、表重叠、无效 Coverage、无效引用、超预算和缺失 MATH 均抛 `IllegalArgumentException`。查询时也检查 glyph ID，不把损坏映射当成缺字成功返回。
+- 只对本模块读取的表结构负责，不是字体文件完整性或原生字体加载的安全认证器；不校验整个字体的 checksum、outline 或所有非选中 cmap 的语义。
+
+`commonTest` 使用手写的小 SFNT 元数据 fixture，覆盖偏移/计数/格式拒绝、Coverage 1/2、cmap 4/12、代理对、角色与 fallback；不包含下载字体或版权字体 fixture。
+
+## 明确不包含
+
+- CFF/CFF2/glyf 轮廓解析、glyph ID 直接绘制或完整伸展 glyph assembly 排版/绘制。`usesKaTeXSizeFonts = false` 防止把自定义大算子当作 KaTeX Size 字形，但不意味着已有完整伸展支持。
+- MathKern 排版（仅检查已引用结构）、GSUB/GPOS、`ssty` / `dtls` / `flac` shaping。
+- Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
+- 将所有 MATH 常量接入现有 renderer：脚本缩放、根指数、stack 等额外约束仍受 renderer 现有接口限制。例如分母位移接口不传 `hasRule`，无法单独指定无横线 stack 的分母位移。
+- 自动字体加载、缺字自动换 provider、所有数学 alphabet 风格，或消除所有 Compose 合成粗斜体与数学专用字形之间的差异。
+
+## 本次验证状态
+
+此为草稿实现，只做源码与 API 差异核对；**未运行 Gradle、编译、测试、预览或真实字体效果验证**。附带用例和预览入口是后续验收材料，不是已通过的证据。

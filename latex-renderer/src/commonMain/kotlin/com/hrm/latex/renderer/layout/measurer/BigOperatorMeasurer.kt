@@ -87,7 +87,7 @@ internal class BigOperatorMeasurer : NodeMeasurer {
         val lowerLimitStyle = context.toLimitStyle(isLowerLimit = true)
 
         val provider = context.mathFontProvider
-        val useKaTeXSizeFont = !isNamedOperator && !isSmallIntegral
+        val useKaTeXSizeFont = !isNamedOperator && !isSmallIntegral && provider?.usesKaTeXSizeFonts != false
         val opStyle = buildOperatorStyle(
             context, isNamedOperator, useKaTeXSizeFont
         )
@@ -199,11 +199,11 @@ internal class BigOperatorMeasurer : NodeMeasurer {
         // correction. It is part of the base advance for superscripts; subscripts
         // cancel it again according to TeX Rule 18.
         val opItalicCorrection = when {
-            isSmallIntegral -> finalFontSizePx * KaTeXFontMetrics.SMALL_INTEGRAL_ITALIC_CORRECTION
+            isSmallIntegral && provider?.usesKaTeXSizeFonts != false -> finalFontSizePx * KaTeXFontMetrics.SMALL_INTEGRAL_ITALIC_CORRECTION
             useKaTeXSizeFont && isIntegral -> finalFontSizePx * KaTeXFontMetrics.integralItalicCorrection(
                 context.mathStyle == MathStyle.DISPLAY
             )
-            else -> 0f
+            else -> provider?.takeUnless { it.usesKaTeXSizeFonts }?.italicCorrection(renderSymbol, finalFontSizePx) ?: 0f
         }
         val opLayout = NodeLayout(
             opWidth + opItalicCorrection,
@@ -258,7 +258,7 @@ internal class BigOperatorMeasurer : NodeMeasurer {
         useKaTeXSizeFont: Boolean
     ): RenderContext {
         // 命名运算符使用 Main，符号运算符使用 KaTeX Size1/Size2。
-        val role = if (isNamedOperator || !useKaTeXSizeFont) MathFontRole.ROMAN else MathFontRole.LARGE_OPERATOR
+        val role = if (isNamedOperator) MathFontRole.ROMAN else MathFontRole.LARGE_OPERATOR
         val fontFamily = when {
             useKaTeXSizeFont && context.mathStyle == MathStyle.DISPLAY -> context.fontFamilies?.size2
             useKaTeXSizeFont -> context.fontFamilies?.size1
