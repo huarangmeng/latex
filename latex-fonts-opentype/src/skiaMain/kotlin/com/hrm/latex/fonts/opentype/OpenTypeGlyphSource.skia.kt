@@ -60,14 +60,8 @@ private class SkiaOpenTypeGlyphSource(
             val advance = nativeFont.getWidths(glyphIds).single()
             val bounds = nativeFont.getBounds(glyphIds).single()
             val nativePath = nativeFont.getPath(glyphIds[0]) ?: return@use null
-            // 复制后只保留 Compose Path，避免原生 Font/Path 关闭后闭包仍引用它们。
-            val path = nativePath.use {
-                val outline = it.asComposePath()
-                Path().apply {
-                    fillType = outline.fillType
-                    addPath(outline)
-                }
-            }
+            // 序列化后重建 Skia Path，再交给 Compose 包装；字形资源关闭后绘制闭包仍持有独立路径。
+            val path = nativePath.use { Path.makeFromBytes(it.serializeToBytes()).asComposePath() }
             OpenTypeGlyph(
                 advancePx = advance,
                 inkBounds = Rect(bounds.left, bounds.top, bounds.right, bounds.bottom),
