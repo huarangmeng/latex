@@ -22,6 +22,8 @@
 
 package com.hrm.latex.fonts.opentype
 
+import kotlin.math.max
+
 import com.hrm.latex.renderer.font.MathGlyphLayout
 
 internal fun OpenTypeMathFont.stretchVerticalGlyph(
@@ -135,8 +137,8 @@ private fun verticalGlyphLayout(
     italicCorrectionPx: Float,
 ): MathGlyphLayout? {
     if (!axisHeightPx.isFinite() || !italicCorrectionPx.isFinite()) return null
-    var left = 0f
-    var right = 0f
+    var left = Float.POSITIVE_INFINITY
+    var right = Float.NEGATIVE_INFINITY
     var top = Float.POSITIVE_INFINITY
     var bottom = Float.NEGATIVE_INFINITY
     val offsets = FloatArray(glyphs.size)
@@ -156,8 +158,8 @@ private fun verticalGlyphLayout(
     }
     val width = right - left
     val height = bottom - top
-    val baseline = height / 2f + axisHeightPx
-    if (!width.isFinite() || !height.isFinite() || !baseline.isFinite()) return null
+    val baseline = maxOf(0f, height / 2f + axisHeightPx)
+    if (!width.isFinite() || width <= 0f || !height.isFinite() || height <= 0f || !baseline.isFinite()) return null
     return MathGlyphLayout(width, height, baseline, italicCorrectionPx) { color, x, y ->
         for ((index, glyph) in glyphs.withIndex()) {
             glyph.draw(this, color, x - left, y - top - offsets[index])

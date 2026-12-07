@@ -84,7 +84,7 @@ val config = remember(font, family, fallback, glyphs) {
 依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现，不使用其他数学引擎源码或新增第三方依赖。
 
 - 仅接收 standalone SFNT，签名为 TrueType 1.0 或 OTTO；不解压 TTC、WOFF、WOFF2。
-- MATH 支持兼容 1.x 布局（至少 1.0），校验头部三个必需子表地址；不猜测未来主版本格式。
+- MATH 仅支持 `1.0`：头部三个子表偏移均为 Offset16，校验必需子表地址；其他 minor 版本需要按官方结构核对后再支持。
 - Coverage format 1/2、Unicode cmap format 4/12；format 4 按需查询段及 range offset，format 12 二分查找范围，不展开整个 Unicode。
 - 文件最多 32 MiB，SFNT 表与 cmap encoding 记录各最多 4096，cmap 12 最多 65536 个 group，每个 glyph 最多 4096 个 variant / assembly part，解析记录总预算 1000000。
 - 32 位偏移先按无符号数保留为 Long，校验表内范围后才收窄；计数必须容纳于所属表剩余字节。重复表、表重叠、无效 Coverage、无效引用、超预算和缺失 MATH 均抛 `IllegalArgumentException`。查询时也检查 glyph ID，不把损坏映射当成缺字成功返回。
@@ -102,4 +102,11 @@ val config = remember(font, family, fallback, glyphs) {
 
 ## 本次验证状态
 
-此为草稿实现，只做源码与 API 差异核对；**未运行 Gradle、编译、测试、预览或真实字体效果验证**。附带用例和预览入口是后续验收材料，不是已通过的证据。
+草稿实现，已完成以下验证：
+
+- JVM 上 `:latex-fonts-opentype`、`latex-renderer`、`latex-preview` 编译通过；两个模块的定向 JVM 测试通过；`skiaMain` 元数据编译通过。
+- 用仓外临时程序读取完整 New Computer Modern Math 与 STIX Two Math 字体，均成功构造；左括号的纵向变体与 assembly 数据可读取。曾发现解析层把 `startConnectorLength`/`endConnectorLength` 误当作不得超过 `fullAdvance`，错误拒绝 STIX 官方字体，现已按 OpenType MATH 规范移除该过度校验。
+- 在 JVM 离屏渲染默认 KaTeX、NCM、STIX 三套复杂公式并人工查看图像：数学字母、分式、根号、积分/ Limits、上下标、重音与纵向括号均正常显示，未见缺字、重叠或裁切。
+- 用 Compose 官方源码与原生崩溃堆栈确认 `asComposePath()` 为零拷贝包装，关闭底层 Skia `Path` 后绘制会 `EXCEPTION_ACCESS_VIOLATION`；字形 Path 现随 glyph source 生命周期持有，不提前关闭。
+
+未验证部分：Android 字形后端仍返回 null（沿用原有回退）；Apple/JS/Wasm 仅通过编译，未跑真实字形路径；横向 assembly、MathKern、GSUB/GPOS、`ssty`/`dtls`/`flac` 未实现。附带预览入口不是这些能力的验收证据。

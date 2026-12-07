@@ -186,8 +186,10 @@ private class MathVariants(
                 val finish = source.u16(record + 4)
                 val advance = source.u16(record + 6)
                 val flags = source.u16(record + 8)
-                fontRequire(glyph < numGlyphs && start <= advance && finish <= advance && (flags and 0xfffe) == 0,
-                    "invalid assembly glyph, connector or flags")
+                // 规范只要求 glyph ID 有效、partFlags 保留位为 0；connector 长度可大于 fullAdvance
+                // （如 STIX 的 horizontal assembly），是否可用由规划阶段按重叠算法判断并回退。
+                fontRequire(glyph < numGlyphs && (flags and 0xfffe) == 0,
+                    "invalid assembly glyph or flags")
                 parts?.add(OpenTypeMathGlyphPart(glyph, start, finish, advance, flags and 1 != 0))
             }
             if (parts != null) assembly = OpenTypeMathGlyphAssembly(italicCorrection, parts)

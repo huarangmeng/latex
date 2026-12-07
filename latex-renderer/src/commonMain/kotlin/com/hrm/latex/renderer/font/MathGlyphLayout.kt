@@ -36,7 +36,7 @@ class MathGlyphLayout(
     init {
         require(widthPx.isFinite() && widthPx >= 0f)
         require(heightPx.isFinite() && heightPx >= 0f)
-        require(baselineFromTopPx.isFinite() && italicCorrectionPx.isFinite())
+        require(baselineFromTopPx >= 0f && baselineFromTopPx.isFinite() && italicCorrectionPx.isFinite())
     }
 
     fun draw(scope: DrawScope, color: Color, x: Float, y: Float) {

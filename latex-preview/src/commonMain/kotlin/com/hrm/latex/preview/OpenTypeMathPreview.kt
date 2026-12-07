@@ -57,14 +57,14 @@ fun OpenTypeMathPreview(
         )
     }
     val examples = listOf(
-        "Math alphabet and upright text" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x}+\mathit{x}""",
-        "Fractions and scripts" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+\sum_{i=1}^{n}a_i""",
-        "Limits and integral" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",
-        "Accent attachment" to """\hat{x}+\vec{v}+\overline{AB}""",
-        "Vertical variant and assembly" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)"""
+        "数学字母与正体文本" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x}+\mathit{x}""",
+        "分式与上下标" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+\sum_{i=1}^{n}a_i""",
+        "极限与积分" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",
+        "重音定位" to """\hat{x}+\vec{v}+\overline{AB}""",
+        "纵向变体与拼装" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)"""
     )
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (glyphs == null) "OpenType metrics; this platform uses the existing delimiter fallback" else "OpenType metrics and vertical glyph assembly (draft, not verified)")
+        Text(if (glyphs == null) "仅使用 OpenType 度量；本平台沿用原有定界符回退" else "OpenType 度量与纵向字形拼装（草稿，尚未完整验证）")
         examples.forEach { (title, latex) ->
             Text(title)
             Latex(latex, config = config)
