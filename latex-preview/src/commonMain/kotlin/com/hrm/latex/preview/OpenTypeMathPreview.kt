@@ -63,10 +63,13 @@ fun OpenTypeMathPreview(
         "极限与积分" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",
         "重音定位与正体底字" to """\hat{x}+\hat{\Gamma}+\vec{\Gamma}+\overline{AB}""",
         "模参数保留数学布局" to """x\pmod{x}+a\pod{\frac{b}{c}}""",
-        "纵向变体与拼装" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)"""
+        "纵向变体与拼装" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)""",
+        "Wide accents: variants and fallback" to """\widehat{x}+\widehat{xy}+\widehat{a+b+c+d+e}""",
+        "Horizontal braces: variants and assembly" to """\overbrace{xy}^{n}+\underbrace{a+b+c+d+e+f}_{m}""",
+        "Simple labelled arrows" to """A\xrightarrow[below]{long label}B\xleftarrow{back}C"""
     )
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (glyphs == null) "仅使用 OpenType 度量；本平台沿用原有定界符回退" else "OpenType 度量与纵向字形拼装（草稿，尚未完整验证）")
+        Text(if (glyphs == null) "OpenType metrics; existing glyph fallback on this platform" else "OpenType metrics and vertical/horizontal glyph assembly (draft)")
         examples.forEach { (title, latex) ->
             Text(title)
             Latex(latex, config = config)

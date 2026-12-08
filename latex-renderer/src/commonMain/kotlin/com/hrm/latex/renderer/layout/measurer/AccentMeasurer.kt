@@ -395,6 +395,34 @@ internal class AccentMeasurer : NodeMeasurer {
                 node.accentType == AccentType.UNDERLEFTARROW ||
                 node.accentType == AccentType.UNDERRIGHTARROW
 
+        val codePoint = when (node.accentType) {
+            AccentType.WIDEHAT -> 0x0302
+            AccentType.OVERBRACE -> 0x23de
+            AccentType.UNDERBRACE -> 0x23df
+            AccentType.OVERRIGHTARROW, AccentType.UNDERRIGHTARROW -> 0x2192
+            AccentType.OVERLEFTARROW, AccentType.UNDERLEFTARROW -> 0x2190
+            else -> null
+        }
+        val fontSizePx = with(density) { context.fontSize.toPx() }
+        val prepared = codePoint?.let {
+            context.mathFontProvider?.stretchHorizontal(it, fontSizePx, contentLayout.width)
+        }
+        if (prepared != null) {
+            val attachment = if (node.accentType == AccentType.WIDEHAT) {
+                baseAttachment(node.content, contentLayout, context, fontSizePx, contentLayout.width / 2f)
+            } else contentLayout.width / 2f
+            val rawLeft = attachment - prepared.topAccentAttachmentPx - prepared.origin.x + fontSizePx * node.skewMu / 18f
+            val left = min(0f, rawLeft)
+            val right = max(contentLayout.width, rawLeft + prepared.widthPx)
+            val gap = fontSizePx * if (isArrowAccent) MathConstants.WIDE_ACCENT_ARROW_GAP else MathConstants.WIDE_ACCENT_DEFAULT_GAP
+            val contentY = if (isUnder) 0f else prepared.heightPx + gap
+            val accentY = if (isUnder) contentLayout.height + gap else 0f
+            return NodeLayout(right - left, contentLayout.height + prepared.heightPx + gap, contentLayout.baseline + contentY) { x, y ->
+                prepared.draw(this, context.color, x + rawLeft - left, y + accentY)
+                contentLayout.draw(this, x - left, y + contentY)
+            }
+        }
+
         val strokeWidth = when (node.accentType) {
             AccentType.OVERBRACE, AccentType.UNDERBRACE -> with(density) { 1.2f.dp.toPx() }
             AccentType.OVERBRACKET, AccentType.UNDERBRACKET -> with(density) { 1.2f.dp.toPx() }

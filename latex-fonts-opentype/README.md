@@ -2,7 +2,7 @@
 
 可选的 Kotlin Multiplatform **OpenType MATH 度量与数学 Unicode 字母**模块。用于调用方自行加载的 New Computer Modern、STIX Two Math 等带 `MATH` 表的独立 `.otf` / `.ttf` 字体；模块不附带字体，也不下载字体。
 
-此草稿接入字体度量、数学 Unicode 字母及可选的纵向字形变体／拼装绘制，不是完整 OpenType 数学排版引擎，不承诺与 TeX 或其他排版引擎等价。`latex-renderer` 不依赖此模块，不使用它时默认字体行为不变。
+此草稿接入字体度量、数学 Unicode 字母及可选的纵横向字形变体／拼装绘制，不是完整 OpenType 数学排版引擎，不承诺与 TeX 或其他排版引擎等价。`latex-renderer` 不依赖此模块，不使用它时默认字体行为不变。
 
 ## 接入
 
@@ -84,6 +84,15 @@ val config = remember(font, family, fallback, glyphs) {
 - **Android 默认返回 null，仍使用原有定界符／算子回退。** API 31 的原生 `drawGlyphs` 不能直接维持本项目现有 SVG Canvas 的矢量导出契约；不把屏幕绘制支持冒充导出支持，也不增加轮廓解析引擎绕过。
 - `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source，关闭后不得继续向它请求字形。此接口不执行 shaping、MathKern、可变字体修正，源码接线和平台实测是不同的支持层级。
 
+## 可选横向字形绘制
+
+- 同一个 glyph source 也为 `MathFontProvider.stretchHorizontal(codePoint, fontSizePx, minimumWidthPx)` 准备横向字形；接口默认返回 null，不改变默认 KaTeX，也不改变已有 `MathGlyphLayout`、`NodeLayout`、`LatexConfig` 构造器。
+- 查询 `variants(gid, vertical = false)`，优先选择满足目标的最小 variant，否则用与纵向共用的有界长度规划器展开 assembly。横向 parts 保留从左到右的顺序与共用基线，只平移路径；不旋转纵向路径，也不将普通字形横向拉伸。
+- 返回 `MathHorizontalGlyphLayout`：advance、基线相对的有符号 inkBounds、归一化布局内的 origin、同一 variant 的 attachment 及绘制闭包。variant 使用实际字形 advance（与 MATH 变体的选择长度可不同），缺 attachment 时用 advance / 2；assembly 用完整拼装长度及其中点。布局框包含左右悬伸，测量与 PNG/SVG 绘制复用同一准备结果。
+- 首批接入 `\widehat`（U+0302，而非 ASCII `^`）、`\overbrace` / `\underbrace`（U+23DE / U+23DF）、`\xleftarrow` / `\xrightarrow`，以及简单左右 over/under arrow 装饰。上、下装饰按真实墨迹留间隙；宽重音使用基底与实际变体附着点，箭头标签在真实墨迹上下排列，保留字体基线。
+- 现成变体可能是有限集合且没有 assembly，超过最大长度仍回退自绘。无横向 Coverage、无 source、缺少任一 part 路径、非法 connector 或预算超限均整体返回 null；不按字体名修补连接值，也不以缺字替代证明成功。复杂多层箭头、harpoon 等仍走原有路径。
+- Android 沿用既有回退；其他目标的源码接线不等于跨平台实际验收。真实 NCM/STIX 验收需记录 variant 切换、assembly extender 重复、无覆盖与坏连接回退，并比较默认路径修改前后的真实渲染；字体与临时证据留在仓外。
+
 ## 解析边界
 
 依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现，不使用其他数学引擎源码或新增第三方依赖。
@@ -99,7 +108,7 @@ val config = remember(font, family, fallback, glyphs) {
 
 ## 明确不包含
 
-- 自有 CFF/CFF2/glyf 轮廓解析器、横向 assembly、根号横线连接排版及完整 OpenType shaping。纵向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
+- 自有 CFF/CFF2/glyf 轮廓解析器、复杂多层箭头专用排版、根号横线连接排版及完整 OpenType shaping。纵横向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
 - MathKern 排版（仅检查已引用结构）、GSUB/GPOS、`ssty` / `dtls` / `flac` shaping。
 - Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
 - 将所有 MATH 常量与全部命令接入字体专用布局；tensor、substack、部分箭头标签等仍可能使用原有显式缩小比例，不能把核心脚本路径接入泛化成所有命令均遵循 MATH。
