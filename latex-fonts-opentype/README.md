@@ -62,7 +62,7 @@ provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间�
 
 provider **只在 `MATH_ITALIC` 角色**调用此函数：默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体；至少 SemiBold 的字重选择粗体字形。ROMAN / `\mathrm`、普通文本及其他 fallback 角色不会因此转换。渲染器仅清除已转换片段的合成样式，未转换的数字、标点保留原粗斜体；`\pmod` / `\pod` 的数学参数沿正常节点测量链处理，`mod` 本身仍为正体。这里只复用既有字体样式命令，不增加 parser AST。
 
-## 可选纵向字形绘制
+## 可选字形源与数学 run
 
 在 Compose 宿主中，可将同一字体的 glyph source 传给 provider：
 
@@ -81,19 +81,22 @@ val config = remember(font, family, fallback, glyphs) {
 - 优先选择满足目标高度的最小纵向 variant；不足时按 MATH 的自底至顶顺序展开 assembly，保留共享横向原点，并在允许的 connector overlap 区间调整重叠。
 - extender 等量增加，重复最多 1024 次、布局最多 4096 个 part；目标无效、无法增长、连接不合法或任一 part 无可绘制路径时返回 null，整个字形沿用原回退，而不绘制半截拼装。
 - 核心自动／手动定界符和展示模式符号大算子通过 `MathFontProvider.stretchVertical` 使用同一次准备结果；大算子保留现有上下限布局，默认 KaTeX provider 不进入新路径。
-- JVM、Apple、JS、Wasm 的实现使用 Skia 的真实 glyph path，并以 `asComposePath()` 零拷贝包装，测量、绘制和矢量导出使用同一几何。绘制闭包强持有 Path，不提前关闭它；缓存淘汰不会使已准备布局失去轮廓，原生路径由平台托管对象回收。纵向 glyph 缓存只归本 source、上限 128 项（单 scalar 准备另有独立 128 项缓存）。
-- **Android 默认返回 null，仍使用原有定界符／算子回退。** API 31 的原生 `drawGlyphs` 不能直接维持本项目现有 SVG Canvas 的矢量导出契约；不把屏幕绘制支持冒充导出支持，也不增加轮廓解析引擎绕过。
-- `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source，关闭后不得继续向它请求字形。源码接线和平台实测是不同的支持层级。
+- JVM、Apple、JS、Wasm 使用 Skia 的真实 glyph path。数学 run 由一次 `TextLine` 准备，核对每个 run 的 Typeface，按实际 glyph positions 合并墨迹并绘制；不再把 Compose 的公开 baseline 与另一份字体度量混用。
+- Android 使用平台 `Typeface` / `Paint` / `Path`，不增加 JNI 或另一套字体引擎。按指定 glyph ID 访问轮廓时，内部复制 SFNT 并建立独立的私用区 cmap，移除会重新替换或定位 glyph 的布局表；原字体、轮廓及 glyph 顺序不变。多字符数学 run 则用原字体一次生成路径与 advance，保留平台布局。
+- Android API 29 及以上从内存加载；API 23–28 由 Compose 入口提供应用缓存目录，临时字体加载后删除。内部访问字体不是可供普通文本使用的 Unicode 字体，也不修改调用方的字体文件。
+- `OpenTypeMathRunSource` / renderer 的 `MathRunProvider` 是独立可选能力，不要求旧 source/provider 增加接口。仅处理最多 128 个 scalar 的受限 LTR 数学 run；复杂脚本、组合字符、缺字和不能确认的字体身份整段回退 Compose。多 glyph 不附加猜测的单 glyph MathKern。
+- 字形缓存和 run 缓存各最多 128 项，绘制闭包持有自己的路径。缓存淘汰或关闭 source 后，已准备结果仍能重绘；关闭后不能准备新结果。`rememberOpenTypeGlyphSource` 随组合关闭源，非 Compose 宿主自行管理 source 生命周期。
+- 不提供字形源或整段准备失败时使用 Compose 完整行框，不用 raw-font 墨迹精裁未知外部字体。旧的仅 `LatexFontFamilies` 注入也保留安全行框，但不会因此获得 MATH 变体、拼装或 MathKern；需要这些能力时应显式传入 provider 与 source。内置 KaTeX 加载路径保持原有度量。
 
 ## 右侧上下标 MathKern
 
-提供字形源后，`MathFontProvider.prepareSingleGlyph` 可选能力将单个数学 scalar 交给平台 `TextLine` 准备。只有确认 **单 glyph、同一 Typeface、零 glyph 定位偏移**且有轮廓时，返回 `MathSingleGlyph`，以该 glyph 的真实 path 同时测量和绘制，并从同一字体/glyph 查询 MathKern。不是从 AST 或 cmap 推测 Compose 已绘制的字形。旧 provider 和只支持 `glyph()` 的 source 默认返回 null；不要求 renderer 依赖可选模块。
+提供字形源后，单个数学 scalar 可携带 `MathSingleGlyph`。Skia 要求 **单 glyph、同一 Typeface、零 glyph 定位偏移**；Android 直接绘制内部访问字体中明确选定的 glyph ID，不声称它是 Compose shaping 的输出。两者均以该 glyph 的真实 path 同时测量和绘制，并从同一字体/glyph 查询 MathKern。旧 provider 和只支持 `glyph()` 的 source 默认不提供单 glyph 准备能力；不要求 renderer 依赖可选模块。
 
 - 只接入右侧单上标、单下标、两种输入顺序的双脚本及其局部嵌套；单叶分组与样式保留准备元数据，复合盒不冒充单 glyph。
 - 先确定最终上下标垂直位置（含双脚本最小间隙调整），再分别在“上标底部/基底顶部”或“下标顶部/基底底部”取两个水平截面。每一截面按各自基线和字号查询 base TR + script BL（上标）或 base BR + script TL（下标），取两和最小值。
 - 默认横向位置使用真实 advance，上标再加基底 italic correction；kern 允许为负，不钳制到零。左外伸统一平移并纳入布局边界，测量、PNG 与 SVG 复用相同准备结果。
 - 每个准备字形自身处理设计单位到像素的转换，允许上下标不同字号/字体。任一侧身份未知或为复杂盒时保留原位置和零 kern；`notdef` 不作为缺字形替身。
-- 普通 `\text` / 命名运算符、多码点文本、不支持的合成粗斜体、缺字/fallback、带定位偏移的 run、无路径及 Android 均沿用 Compose/既有回退。不会为启用 MathKern 拆开复杂文本；不实现 `ssty`、`dtls`、`flac` 或自建 shaping 引擎。
+- 普通 `\text` / 命名运算符、不支持的合成粗斜体、缺字/fallback、无路径仍沿用 Compose。多 glyph 或带定位偏移的 run 可以按完整路径绘制，但不提供单 glyph MathKern。不会为启用 MathKern 拆开复杂文本；不实现 `ssty`、`dtls`、`flac` 或自建 shaping 引擎。
 - Skia source 的准备结果缓存最多 128 项，持有自己的 path。缓存淘汰不影响已有布局重绘；已关闭 source 不能再准备新字形。
 
 ## 可选横向字形绘制
@@ -105,7 +108,7 @@ val config = remember(font, family, fallback, glyphs) {
 - 返回 `MathHorizontalGlyphLayout`：advance、基线相对的有符号 inkBounds、归一化布局内的 origin、同一 variant 的 attachment 及绘制闭包。variant 使用实际字形 advance（与 MATH 变体的选择长度可不同），缺 attachment 时用 advance / 2；assembly 用完整拼装长度及其中点。布局框包含左右悬伸，测量与 PNG/SVG 绘制复用同一准备结果。
 - 首批接入 `\widehat` / `\widetilde`（U+0302 / U+0303，而非 ASCII `^` / `~`）、`\overbrace` / `\underbrace`（U+23DE / U+23DF）、`\xleftarrow` / `\xrightarrow`；over/under arrow 装饰仍使用原路径。上、下装饰按真实墨迹留间隙；宽重音使用基底与实际变体附着点，箭头标签在真实墨迹上下排列，保留字体基线。
 - 现成变体可能是有限集合且没有 assembly，超过最大长度仍回退自绘。无横向 Coverage、无 source、缺少任一 part 路径、非法 connector 或预算超限均整体返回 null；不按字体名修补连接值，也不以缺字替代证明成功。复杂多层箭头、harpoon 等仍走原有路径。
-- Android 沿用既有回退；其他目标的源码接线不等于跨平台实际验收。真实 NCM/STIX 验收需记录 variant 切换、assembly extender 重复、无覆盖与坏连接回退，并比较默认路径修改前后的真实渲染；字体与临时证据留在仓外。
+- 各平台共用字形规划，平台 source 负责提供路径；源码接线不等于实际验收。真实 NCM/STIX 测试记录 variant 切换、assembly extender 重复、无覆盖与坏连接回退，并检查实际绘制边界。测试字体仅进入测试资源，不打包进生产库。
 
 ## 解析边界
 
@@ -123,7 +126,7 @@ val config = remember(font, family, fallback, glyphs) {
 ## 明确不包含
 
 - 自有 CFF/CFF2/glyf 轮廓解析器、复杂多层箭头专用排版、根号横线连接排版及完整 OpenType shaping。纵横向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
-- 左侧脚本、多 glyph/复杂盒 MathKern、完整数学 GSUB/GPOS 特性控制、`ssty` / `dtls` / `flac` shaping。单 scalar 准备仅使用平台 TextLine，不解析 shaping 表。
+- 左侧脚本、多 glyph/复杂盒 MathKern、完整数学 GSUB/GPOS 特性控制、`ssty` / `dtls` / `flac` shaping。数学 run 复用平台排版，不自建 shaping 表执行器。
 - Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
 - 将所有 MATH 常量与全部命令接入字体专用布局。
 - 正文中西文间距、标点避头尾、两端对齐、独立 AST 或第二套正文渲染器；这些不属于数学字体模块。
@@ -133,4 +136,18 @@ val config = remember(font, family, fallback, glyphs) {
 
 此模块仍是草稿，不承诺任意字体与 TeX 等价。合成元数据用例检查解析、字体角色与布局契约；JVM、Apple 和浏览器任务分别检查各自实际编译和测试结果，某个 job 绿色不代表未列入该 job 的模块已通过。
 
-真实字体验收需由宿主提供合法 NCM/STIX 等字体，检查普通/嵌套脚本、根指数、无横线分式、重音、模参数及高定界符，人工查看 PNG 与 SVG，并核对行内/块级尺寸、基线和缓存淘汰后重绘。临时验收字体和图像不打包进库；具体提交的执行记录与未通过范围见 PR/CI，不能用预览入口或单平台结果代替跨平台验收。
+真实测试使用固定 SHA256 的 NCM 8.1.1 / STIX Two Math v2.13 b171，连同原始许可放入仓库的构建目录；不随生产库或 demo APK 打包。先准备资源，再运行所需目标：
+
+```bash
+python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources
+./gradlew :latex-fonts-opentype:jvmTest
+./gradlew :latex-fonts-opentype:jsBrowserTest :latex-fonts-opentype:wasmJsBrowserTest
+# Apple Silicon macOS
+./gradlew :latex-fonts-opentype:macosArm64Test :latex-fonts-opentype:iosSimulatorArm64Test
+# 已连接且获准的 Android 测试设备
+./gradlew :androidapp:connectedDebugAndroidTest
+```
+
+准备脚本也接受 `--ncm` / `--stix` 本地字体，仍验证相同哈希并获取原始许可。测试运行期不下载字体。平台测试要求真实 source、非零 MathKern、实际 variant/assembly、完整 run、缓存重绘以及 PNG/SVG 墨迹对照；CI 额外核对测试确实执行且未跳过。Android CI 的 AVD 脚本仅允许在 GitHub 托管 runner 的隔离目录运行，不用于创建或重启开发者设备。
+
+普通/嵌套脚本、根指数、无横线分式、重音、模参数及高定界符仍需结合实际图像与宿主行内/块级测量核对。具体提交的执行记录与未通过范围见 PR/CI，不能用预览入口、编译或单平台结果代替跨平台验收。

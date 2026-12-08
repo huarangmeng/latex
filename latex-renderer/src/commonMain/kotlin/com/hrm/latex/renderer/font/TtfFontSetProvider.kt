@@ -30,6 +30,8 @@ import com.hrm.latex.renderer.utils.MathConstants
 internal class TtfFontSetProvider(
     private val fontFamilies: LatexFontFamilies
 ) : MathFontProvider {
+    internal val hasBundledTextMetrics: Boolean get() = fontFamilies.hasBundledTextMetrics
+
     override fun axisHeight(fontSizePx: Float) =
         fontSizePx * MathConstants.MATH_AXIS_HEIGHT_RATIO
 

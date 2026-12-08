@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 huarangmeng. SPDX-License-Identifier: MIT
+set -euo pipefail
+
+# This script must never create an AVD or touch devices on a developer's machine.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+case "${1:-}" in 23|36) api="$1" ;; *) printf 'Expected Android API 23 or 36\n' >&2; exit 2 ;; esac
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
+sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+image="system-images;android-$api;google_apis;x86_64"
+"$sdkmanager" "$image"
+export ANDROID_AVD_HOME
+ANDROID_AVD_HOME="$(mktemp -d "$RUNNER_TEMP/latex-opentype-avd-XXXXXX")"
+export ANDROID_SERIAL=emulator-5554
+printf 'no\n' | "$avdmanager" create avd --name latex-opentype-ci --package "$image" --device pixel_2
+"$sdk/emulator/emulator" -avd latex-opentype-ci -port 5554 -no-window -no-audio \
+    -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$ANDROID_AVD_HOME/emulator.log" 2>&1 &
+emulator_pid=$!
+cleanup() {
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" emu kill || true
+    wait "$emulator_pid" || true
+}
+trap cleanup EXIT
+"$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" wait-for-device
+booted=false
+for ((attempt=0; attempt<180; attempt++)); do
+    if [[ "$("$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then
+        booted=true
+        break
+    fi
+    kill -0 "$emulator_pid"
+    sleep 2
+done
+[[ "$booted" == true ]]
+"$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell input keyevent 82
+"$repo/gradlew" -p "$repo" :androidapp:connectedDebugAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.class=com.hrm.latex.demo.RealOpenTypeInstrumentationTest \
+    --max-workers=2 --console=plain
+python3 -I "$repo/tools/check_opentype_test_results.py" \
+    "$repo/androidapp/build/outputs/androidTest-results/connected" \
+    --class-name RealOpenTypeInstrumentationTest --minimum 1

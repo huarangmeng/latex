@@ -1,5 +1,7 @@
+import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -8,6 +10,9 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.mavenPublish)
 }
+
+// Prepared explicitly before tests; no downloads or font assets in production tasks.
+val openTypeTestResources = rootProject.layout.buildDirectory.dir("opentype-test-resources")
 
 kotlin {
     jvmToolchain(21)
@@ -33,12 +38,12 @@ kotlin {
         }
     }
     js {
-        browser()
+        browser { testTask { useKarma { useChromeHeadless() } } }
         binaries.executable()
     }
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
-        browser()
+        browser { testTask { useKarma { useChromeHeadless() } } }
         binaries.executable()
     }
 
@@ -57,11 +62,59 @@ kotlin {
         appleMain { dependsOn(skiaMain) }
         jsMain { dependsOn(skiaMain) }
         wasmJsMain { dependsOn(skiaMain) }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
+        commonTest {
+            // Also compiled into the demo's androidTest APK, never into either main artifact.
+            kotlin.srcDir("src/sharedTest/kotlin")
+            resources.srcDir(openTypeTestResources)
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.core)
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.kotlinx.coroutines.get()}")
+                implementation(libs.compose.components.resources)
+                implementation(libs.compose.foundation)
+            }
         }
+        val skiaTest = create("skiaTest") {
+            dependsOn(commonTest.get())
+        }
+        jvmTest {
+            dependsOn(skiaTest)
+            dependencies { implementation(compose.desktop.currentOs) }
+        }
+        appleTest { dependsOn(skiaTest) }
+        jsTest { dependsOn(skiaTest) }
+        wasmJsTest { dependsOn(skiaTest) }
     }
 }
+
+tasks.withType<KotlinJsTest>().configureEach {
+    environment("OPENTYPE_TEST_RESOURCES", openTypeTestResources.get().asFile.absolutePath)
+}
+
+val verifyOpenTypeTestFonts = tasks.register("verifyOpenTypeTestFonts") {
+    val directory = openTypeTestResources.map { it.dir("opentype-test-fonts") }
+    inputs.dir(directory)
+    doLast {
+        val hashes = mapOf(
+            "NewCMMath-Regular.otf" to "d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7",
+            "STIXTwoMath-Regular.otf" to "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
+        )
+        hashes.forEach { (name, expected) ->
+            val font = directory.get().file(name).asFile
+            check(font.isFile) { "Run tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources first" }
+            val digest = MessageDigest.getInstance("SHA-256").digest(font.readBytes())
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(digest == expected) { "Unexpected OpenType test font: $name ($digest)" }
+        }
+        listOf("NCM-GUST-FONT-LICENSE.txt", "NCM-LPPL-1.3c.txt", "STIX-OFL.txt", "FONT-SOURCES.txt")
+            .forEach { check(directory.get().file(it).asFile.length() > 0) { "Missing test font license: $it" } }
+    }
+}
+
+tasks.matching {
+    !it.name.startsWith("clean") && (it.name.endsWith("Test") ||
+        (it.name.contains("Test") && it.name.endsWith("Resources")))
+}.configureEach { dependsOn(verifyOpenTypeTestFonts) }
 
 mavenPublishing {
     publishToMavenCentral(true)

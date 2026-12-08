@@ -28,6 +28,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathKernCorner
+import com.hrm.latex.renderer.font.MathRunProvider
+import com.hrm.latex.renderer.font.MathSingleGlyph
+import com.hrm.latex.renderer.font.PreparedMathRun
 import com.hrm.latex.renderer.model.systemLatexFontFamilies
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -323,6 +326,65 @@ class OpenTypeMathFontTest {
         val horizontal = OpenTypeMathFont(horizontalFixture()).provider(FontFamily.Serif, systemLatexFontFamilies())
         assertNull(horizontal.stretchHorizontal(0x1d465, 20f, 10f))
         assertNull(horizontal.stretchHorizontal(0x1d465, 20f, 100f))
+    }
+
+    @Test
+    fun runCapabilityKeepsOwnedNormalStylesAndReusesSingleGlyphWithoutGuessingMissingSources() {
+        val font = OpenTypeMathFont(fixture())
+        val glyph = MathSingleGlyph(12f, Rect(-1f, -10f, 13f, 2f), 1f, 6f,
+            kern = { _, _ -> 0f }) { _, _, _ -> }
+        val single = PreparedMathRun(12f, glyph.inkBoundsPx, 1f, glyph) { _, _, _ -> }
+        val multi = PreparedMathRun(24f, Rect(-1f, -10f, 25f, 2f)) { _, _, _ -> }
+        val requests = mutableListOf<String>()
+        val source = object : OpenTypeGlyphSource, OpenTypeMathRunSource {
+            override val font = font
+            override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? = null
+            override fun prepareMathRun(text: String, fontSizePx: Float): PreparedMathRun {
+                requests += text
+                return if (text == "A") single else multi
+            }
+            override fun prepareSingleGlyph(text: String, fontSizePx: Float): MathSingleGlyph? =
+                error("Run capability must be reused")
+            override fun close() = Unit
+        }
+        val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies(), source)
+        val runs = provider as MathRunProvider
+        assertSame(multi, runs.prepareMathRun("ABC", MathFontRole.MATH_ITALIC, 20f, FontWeight.Normal, FontStyle.Normal))
+        assertSame(single, runs.prepareMathRun("A", MathFontRole.ROMAN, 20f, null, null))
+        assertSame(glyph, provider.prepareSingleGlyph("A", MathFontRole.ROMAN, 20f, null, null))
+        assertEquals(listOf("ABC", "A", "A"), requests)
+        assertNull(provider.prepareSingleGlyph("ABC", MathFontRole.ROMAN, 20f, null, null))
+        for (role in MathFontRole.entries.filter { it != MathFontRole.ROMAN && it != MathFontRole.MATH_ITALIC }) {
+            assertNull(runs.prepareMathRun("ABC", role, 20f, null, null))
+        }
+        assertNull(runs.prepareMathRun("ABC", MathFontRole.ROMAN, 20f, FontWeight.Bold, null))
+        assertNull(runs.prepareMathRun("ABC", MathFontRole.MATH_ITALIC, 20f, null, FontStyle.Italic))
+        assertNull(runs.prepareMathRun("ABC", MathFontRole.ROMAN, Float.NaN, null, null))
+        assertNull(runs.prepareMathRun("A\u0301B", MathFontRole.ROMAN, 20f, null, null))
+        assertEquals(3, requests.size)
+        val metricsOnly = font.provider(FontFamily.Serif, systemLatexFontFamilies()) as MathRunProvider
+        assertNull(metricsOnly.prepareMathRun("ABC", MathFontRole.ROMAN, 20f, null, null))
+        val oldSource = object : OpenTypeGlyphSource {
+            override val font = font
+            override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? = null
+            override fun prepareSingleGlyph(text: String, fontSizePx: Float): MathSingleGlyph = glyph
+            override fun close() = Unit
+        }
+        val oldProvider = font.provider(FontFamily.Serif, systemLatexFontFamilies(), oldSource)
+        assertNull((oldProvider as MathRunProvider).prepareMathRun("ABC", MathFontRole.ROMAN, 20f, null, null))
+        assertSame(glyph, oldProvider.prepareSingleGlyph("A", MathFontRole.ROMAN, 20f, null, null))
+        assertSame(glyph, oldProvider.prepareMathRun("A", MathFontRole.ROMAN, 20f, null, null)?.singleGlyph)
+    }
+
+    @Test
+    fun supportedRunsBoundUtf16AndGlyphWorkAndRejectUncertainScriptsAsAWhole() {
+        for (text in listOf("ABC123", "αΓ∂→", "±×÷¬", unicode(0x1d434, 0x1d435, 0x1d436), "A".repeat(128))) {
+            assertTrue(isSupportedMathRun(text), text)
+        }
+        for (text in listOf("", "A".repeat(129), unicode(0x1d434).repeat(129), "A\u0301B", "A\u200dB",
+            "A\ufe0f", "A\nB", "A B", "中文", "مرحبا", "אב", unicode(0x1f642), "\ud800A", "A\udc00")) {
+            assertFalse(isSupportedMathRun(text), text)
+        }
     }
 
     @Test

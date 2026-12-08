@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.MathRunProvider
+import com.hrm.latex.renderer.font.PreparedMathRun
+import com.hrm.latex.renderer.font.TtfFontSetProvider
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.FontVariant
 import com.hrm.latex.renderer.model.MathStyle
@@ -139,6 +142,18 @@ internal class TextContentMeasurer : NodeMeasurer {
             applyFontVariant(text, context.fontVariant)
         }
 
+        val provider = context.mathFontProvider
+        if (provider is MathRunProvider && !provider.usesKaTeXSizeFonts && !context.inTextMode &&
+            context.fontVariant == FontVariant.NORMAL &&
+            (context.fontFamily == provider.fontFamilyFor(MathFontRole.ROMAN) ||
+                context.fontFamily == provider.fontFamilyFor(MathFontRole.MATH_ITALIC))
+        ) {
+            val role = if (context.fontStyle != FontStyle.Normal || context.fontWeight == FontWeight.Bold) {
+                MathFontRole.MATH_ITALIC
+            } else MathFontRole.ROMAN
+            return measureOwnedMathRun(transformedText, context, measurer, density, role)
+        }
+
         val resolvedStyle =
             if (context.fontStyle == null && context.fontVariant == FontVariant.NORMAL) {
                 // KaTeX: mathnormal 字母走 Math-Italic，数字和标点走 Main-Regular。
@@ -147,7 +162,6 @@ internal class TextContentMeasurer : NodeMeasurer {
                 context
             }
 
-        val provider = context.mathFontProvider
         if (provider != null && !provider.usesKaTeXSizeFonts && !context.inTextMode &&
             context.fontVariant == FontVariant.NORMAL &&
             (context.fontFamily == context.fontFamilies?.main || context.fontFamily == context.fontFamilies?.math)
@@ -277,6 +291,9 @@ internal class TextContentMeasurer : NodeMeasurer {
     ): NodeLayout {
         if (text.isEmpty()) return NodeLayout.EMPTY
         val provider = context.mathFontProvider
+        if (provider is MathRunProvider && !provider.usesKaTeXSizeFonts && !context.inTextMode &&
+            context.fontFamily == provider.fontFamilyFor(role)
+        ) return measureOwnedMathRun(text, context, measurer, density, role)
         val fontSizePx = with(density) { context.fontSize.toPx() }
         fun measureRun(displayText: String, converted: Boolean): NodeLayout = measureAnnotatedText(
             displayText,
@@ -317,6 +334,52 @@ internal class TextContentMeasurer : NodeMeasurer {
         return if (layouts.isEmpty()) NodeLayout.EMPTY else combineRuns(layouts)
     }
 
+    private fun measureOwnedMathRun(
+        text: String,
+        context: RenderContext,
+        measurer: TextMeasurer,
+        density: Density,
+        role: MathFontRole,
+    ): NodeLayout {
+        if (text.isEmpty()) return NodeLayout.EMPTY
+        val provider = requireNotNull(context.mathFontProvider)
+        var normalStyles = true
+        val annotated = buildAnnotatedString {
+            var index = 0
+            while (index < text.length) {
+                val end = codePointEnd(text, index)
+                val original = text.substring(index, end)
+                val displayed = provider.transformText(original, role, context.fontWeight, context.fontStyle)
+                val converted = displayed != original
+                val style = if (converted) FontStyle.Normal else context.fontStyle ?:
+                    if (role == MathFontRole.MATH_ITALIC && original.first().isLetter()) FontStyle.Italic else FontStyle.Normal
+                val weight = if (converted) FontWeight.Normal else context.fontWeight ?: FontWeight.Normal
+                normalStyles = normalStyles && style == FontStyle.Normal && weight == FontWeight.Normal
+                val start = length
+                append(displayed)
+                if (style != FontStyle.Normal || weight != FontWeight.Normal) {
+                    addStyle(SpanStyle(fontStyle = style, fontWeight = weight), start, length)
+                }
+                index = end
+            }
+        }
+        val normal = context.copy(
+            fontFamily = provider.fontFamilyFor(role), fontStyle = FontStyle.Normal, fontWeight = FontWeight.Normal
+        )
+        val italicCorrection = if (role == MathFontRole.MATH_ITALIC) {
+            provider.italicCorrection(annotated.text, with(density) { context.fontSize.toPx() })
+        } else 0f
+        if (normalStyles) return measureAnnotatedText(
+            annotated.text, normal, measurer, density, italicCorrection = italicCorrection, fontRole = role
+        )
+        // 混合合成样式仍由 Compose 一次排版，不能把组合字符或 fallback 拆成独立字形。
+        val result = measurer.measure(annotated, normal.textStyle())
+        return NodeLayout(result.size.width + italicCorrection, result.size.height.toFloat(),
+            result.firstBaseline, italicCorrection) { x, y ->
+            drawText(result, topLeft = Offset(x, y))
+        }
+    }
+
     private fun codePointEnd(text: String, index: Int): Int =
         index + if (text[index].isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()) 2 else 1
 
@@ -346,27 +409,27 @@ internal class TextContentMeasurer : NodeMeasurer {
     ): NodeLayout {
         val fontSizePx = with(density) { context.fontSize.toPx() }
         val provider = context.mathFontProvider
-        if (prepareSingleGlyph && !context.inTextMode && fontRole != null && provider != null &&
-            context.fontFamily == provider.fontFamilyFor(fontRole) &&
-            text.isNotEmpty() && codePointEnd(text, 0) == text.length
+        if (!context.inTextMode && fontRole != null && provider != null &&
+            context.fontFamily == provider.fontFamilyFor(fontRole)
         ) {
-            provider.prepareSingleGlyph(text, fontRole, fontSizePx, context.fontWeight, context.fontStyle)?.let { glyph ->
-                val bounds = glyph.inkBoundsPx
-                val originX = -minOf(0f, bounds.left)
-                val baseline = -minOf(0f, bounds.top)
-                return NodeLayout(
-                    width = originX + maxOf(glyph.advancePx + glyph.italicCorrectionPx, bounds.right),
-                    height = baseline + maxOf(0f, bounds.bottom),
-                    baseline = baseline,
-                    italicCorrection = glyph.italicCorrectionPx,
-                    topAccentAttachment = originX + glyph.topAccentAttachmentPx,
-                    singleGlyph = glyph,
-                ) { x, y -> glyph.draw(this, context.color, x + originX, y + baseline) }
+            if (provider is MathRunProvider) {
+                provider.prepareMathRun(text, fontRole, fontSizePx, context.fontWeight, context.fontStyle)?.let { run ->
+                    return preparedRunLayout(run, context)
+                }
+            } else if (prepareSingleGlyph && text.isNotEmpty() && codePointEnd(text, 0) == text.length) {
+                provider.prepareSingleGlyph(text, fontRole, fontSizePx, context.fontWeight, context.fontStyle)?.let { glyph ->
+                    return preparedRunLayout(PreparedMathRun(
+                        glyph.advancePx, glyph.inkBoundsPx, glyph.italicCorrectionPx, glyph,
+                    ) { color, x, y -> glyph.draw(this, color, x, y) }, context)
+                }
             }
         }
         val result = measurer.measure(AnnotatedString(text), context.textStyle())
         val baseWidth = result.size.width.toFloat()
-        val precise = fontBytes?.let {
+        // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
+        val precise = fontBytes?.takeUnless {
+            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
+        }?.let {
             InkBoundsEstimator.measurePrecise(
                 text = text,
                 fontSizePx = fontSizePx,
@@ -395,6 +458,20 @@ internal class TextContentMeasurer : NodeMeasurer {
         ) { x, y ->
             drawText(result, topLeft = Offset(x, y - topOffset))
         }
+    }
+
+    private fun preparedRunLayout(run: PreparedMathRun, context: RenderContext): NodeLayout {
+        val bounds = run.inkBoundsPx
+        val originX = -minOf(0f, bounds.left)
+        val baseline = -minOf(0f, bounds.top)
+        return NodeLayout(
+            width = originX + maxOf(run.advancePx + run.italicCorrectionPx, bounds.right),
+            height = baseline + maxOf(0f, bounds.bottom),
+            baseline = baseline,
+            italicCorrection = run.italicCorrectionPx,
+            topAccentAttachment = run.singleGlyph?.let { originX + it.topAccentAttachmentPx },
+            singleGlyph = run.singleGlyph,
+        ) { x, y -> run.draw(this, context.color, x + originX, y + baseline) }
     }
 
     /**

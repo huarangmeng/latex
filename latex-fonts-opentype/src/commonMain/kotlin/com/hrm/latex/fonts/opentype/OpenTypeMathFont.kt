@@ -30,7 +30,9 @@ import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
 import com.hrm.latex.renderer.font.MathHorizontalGlyphLayout
 import com.hrm.latex.renderer.font.MathKernCorner
+import com.hrm.latex.renderer.font.MathRunProvider
 import com.hrm.latex.renderer.font.MathSingleGlyph
+import com.hrm.latex.renderer.font.PreparedMathRun
 import com.hrm.latex.renderer.font.RadicalDegreeMetrics
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -155,7 +157,7 @@ class OpenTypeMathFont(bytes: ByteArray) {
             role == MathFontRole.MATH_ITALIC || role == MathFontRole.LARGE_OPERATOR || role == MathFontRole.DELIMITER
         fun lastGlyph(text: String): Int? = lastCodePointOrNull(text)?.let { glyphId(it) }?.takeIf { it != 0 }
 
-        return object : MathFontProvider by delegate {
+        return object : MathFontProvider by delegate, MathRunProvider {
             override val usesKaTeXSizeFonts: Boolean get() = false
             override fun transformText(text: String, role: MathFontRole, fontWeight: FontWeight?, fontStyle: FontStyle?): String =
                 if (role == MathFontRole.MATH_ITALIC) mathAlphabet(
@@ -164,15 +166,31 @@ class OpenTypeMathFont(bytes: ByteArray) {
                     italic = fontStyle != FontStyle.Normal,
                 ) else text
 
+            override fun prepareMathRun(
+                text: String, role: MathFontRole, fontSizePx: Float,
+                fontWeight: FontWeight?, fontStyle: FontStyle?,
+            ): PreparedMathRun? {
+                if (role != MathFontRole.ROMAN && role != MathFontRole.MATH_ITALIC ||
+                    (fontWeight != null && fontWeight != FontWeight.Normal) ||
+                    (fontStyle != null && fontStyle != FontStyle.Normal) ||
+                    !fontSizePx.isFinite() || fontSizePx <= 0f || !isSupportedMathRun(text)
+                ) return null
+                if (glyphs is OpenTypeMathRunSource) return glyphs.prepareMathRun(text, fontSizePx)
+                val scalar = lastCodePointOrNull(text) ?: return null
+                if (text.length != if (scalar > 0xffff) 2 else 1) return null
+                val glyph = glyphs?.prepareSingleGlyph(text, fontSizePx) ?: return null
+                return PreparedMathRun(glyph.advancePx, glyph.inkBoundsPx, glyph.italicCorrectionPx, glyph) { color, x, y ->
+                    glyph.draw(this, color, x, y)
+                }
+            }
+
             override fun prepareSingleGlyph(
                 text: String, role: MathFontRole, fontSizePx: Float,
                 fontWeight: FontWeight?, fontStyle: FontStyle?,
             ): MathSingleGlyph? {
-                if (role != MathFontRole.ROMAN && role != MathFontRole.MATH_ITALIC ||
-                    (fontWeight != null && fontWeight != FontWeight.Normal) ||
-                    (fontStyle != null && fontStyle != FontStyle.Normal)
-                ) return null
-                return glyphs?.prepareSingleGlyph(text, fontSizePx)
+                val scalar = lastCodePointOrNull(text) ?: return null
+                if (text.length != if (scalar > 0xffff) 2 else 1) return null
+                return prepareMathRun(text, role, fontSizePx, fontWeight, fontStyle)?.singleGlyph
             }
 
             override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =

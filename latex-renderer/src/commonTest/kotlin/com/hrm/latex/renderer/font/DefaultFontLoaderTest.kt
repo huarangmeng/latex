@@ -13,10 +13,26 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultFontLoaderTest {
+    @Test
+    fun copied_font_families_do_not_inherit_bundled_text_metrics() {
+        val original = systemLatexFontFamilies()
+        assertFalse(TtfFontSetProvider(original).hasBundledTextMetrics)
+        original.hasBundledTextMetrics = true
+        assertTrue(TtfFontSetProvider(original).hasBundledTextMetrics)
+        assertEquals(original, original.copy())
+        assertEquals(original.hashCode(), original.copy().hashCode())
+        val custom = original.copy(main = FontFamily.Serif)
+        val provider = TtfFontSetProvider(custom)
+        assertFalse(provider.hasBundledTextMetrics)
+        assertTrue(provider.usesKaTeXSizeFonts)
+    }
+
     @Test
     fun should_load_once_when_many_callers_request_fonts() = runTest {
         var loads = 0
