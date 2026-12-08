@@ -89,12 +89,14 @@
 <details>
 <summary><b>装饰符号（42+）</b> — 重音、取消线、可扩展箭头、堆叠、括号标注</summary>
 
-- **重音符号**：原有重音外，支持 `\widecheck`, `\overparen`, `\underparen`
+- **重音符号**：原有重音外，支持 `\widetilde`, `\widecheck`, `\overparen`, `\underparen`
 - **大括号标注**：`\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **箭头装饰**：`\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **取消线**：`\cancel`, `\bcancel`（反向）, `\xcancel`（交叉）
 - **可扩展箭头与等号**：`\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **堆叠**：`\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` 使用独立的 `AccentType.WIDETILDE` 语义，与固定大小的 `\tilde` 区分。默认复用现有矢量装饰路径，使波浪宽度跟随底字，不拉伸普通字体字形，也不要求字体专用变体。嵌套重音、上下标、分式和 `\skew` 在 Compose、PNG 与 SVG 中共用排版；MathML 显式标记可伸缩重音，无障碍描述为 “wide tilde”，编辑器源码回写保留命令。新枚举值追加于末尾，保留已有重音的 ordinal；外部穷尽 `when` 需补充该分支。
 </details>
 
 <details>
