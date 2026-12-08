@@ -84,7 +84,7 @@ internal suspend fun loadKatexFonts(
         size2Bytes = bytes.getValue("katex_size2_regular"),
         size3Bytes = bytes.getValue("katex_size3_regular"),
         size4Bytes = bytes.getValue("katex_size4_regular"),
-    )
+    ).also { it.hasBundledTextMetrics = true }
 }
 
 internal expect fun fontFromBytes(

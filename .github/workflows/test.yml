@@ -46,8 +46,15 @@ jobs:
       - name: 验证性能报告的评判规则
         run: python3 -m unittest discover -s latex-benchmark -p 'test_report_performance.py'
 
+      - name: 准备固定哈希真实字体（仅测试资源）
+        run: |
+          python3 -I tools/test_opentype_test_tools.py
+          python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources
+
       - name: 运行全仓 JVM 单元测试
-        run: ./gradlew jvmTest --console=plain
+        run: |
+          ./gradlew jvmTest --console=plain
+          python3 -I tools/check_opentype_test_results.py latex-fonts-opentype/build/test-results/jvmTest
 
       - name: 保存单元测试报告
         if: always()
@@ -81,6 +88,9 @@ jobs:
         with:
           gradle-version: wrapper
 
+      - name: 准备固定哈希真实字体（仅测试资源）
+        run: python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources
+
       - name: 编译 Apple actual 并链接、运行 Native 测试
         run: |
           chmod +x ./gradlew
@@ -93,9 +103,11 @@ jobs:
             :latex-renderer:compileKotlinIosArm64 \
             :latex-renderer:compileKotlinIosSimulatorArm64 \
             :latex-fonts-opentype:compileKotlinIosArm64 \
-            :latex-fonts-opentype:compileKotlinIosSimulatorArm64 \
+            :latex-fonts-opentype:iosSimulatorArm64Test \
             --max-workers=2 \
             --console=plain
+          python3 -I tools/check_opentype_test_results.py latex-fonts-opentype/build/test-results/macosArm64Test
+          python3 -I tools/check_opentype_test_results.py latex-fonts-opentype/build/test-results/iosSimulatorArm64Test
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -150,6 +162,8 @@ jobs:
           path: |
             **/build/reports/tests/macosArm64Test/**
             **/build/test-results/macosArm64Test/**
+            **/build/reports/tests/iosSimulatorArm64Test/**
+            **/build/test-results/iosSimulatorArm64Test/**
             **/build/publications/**
           retention-days: 14
 
@@ -192,6 +206,9 @@ jobs:
           key: ${{ runner.os }}-yarn-${{ matrix.compiler }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle.properties') }}
           restore-keys: ${{ runner.os }}-yarn-${{ matrix.compiler }}-
 
+      - name: 准备固定哈希真实字体（仅测试资源）
+        run: python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources
+
       - name: 编译并运行平台回归测试
         env:
           YARN_CACHE_FOLDER: ${{ runner.temp }}/latex-yarn-cache
@@ -204,6 +221,7 @@ jobs:
             :latex-renderer:${{ matrix.target }} \
             :latex-fonts-opentype:${{ matrix.target }} \
             --console=plain
+          python3 -I tools/check_opentype_test_results.py latex-fonts-opentype/build/test-results/${{ matrix.target }}
           # 确认关键跨平台测试确实执行，避免源集或运行器配置变化导致漏测。
           python3 - <<'PY'
           from pathlib import Path
@@ -238,6 +256,55 @@ jobs:
             latex-renderer/build/test-results/${{ matrix.target }}/**
             latex-fonts-opentype/build/reports/tests/${{ matrix.target }}/**
             latex-fonts-opentype/build/test-results/${{ matrix.target }}/**
+          retention-days: 14
+
+  android-opentype-tests:
+    name: Android API ${{ matrix.api }} 真实字体 instrumentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [23, 36]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 21
+
+      - name: 缓存 Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: wrapper
+
+      - name: 准备固定哈希真实字体（仅 test APK）
+        run: python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources
+
+      - name: 构建普通 demo 与 instrumentation test APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :androidapp:assembleDebug :androidapp:assembleDebugAndroidTest --max-workers=2 --console=plain
+          python3 -I tools/check_opentype_test_apks.py androidapp/build/outputs/apk
+
+      - name: 允许本任务用户访问官方 runner 的 KVM
+        run: sudo chmod a+rw /dev/kvm
+
+      - name: 在本任务隔离 AVD 中运行 AndroidJUnitRunner
+        run: bash tools/run_opentype_android_ci.sh ${{ matrix.api }}
+
+      - name: 保存 instrumentation 真实执行报告
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-opentype-api-${{ matrix.api }}
+          path: |
+            androidapp/build/reports/androidTests/**
+            androidapp/build/outputs/androidTest-results/**
+            ${{ runner.temp }}/latex-opentype-avd-*/emulator.log
           retention-days: 14
 
   # 性能仅报告 GOOD/BAD，不作合入门禁；采样异常仍保留失败步骤、警告和产物。

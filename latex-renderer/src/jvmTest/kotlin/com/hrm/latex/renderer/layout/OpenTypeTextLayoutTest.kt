@@ -1,10 +1,13 @@
 package com.hrm.latex.renderer.layout
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -15,18 +18,24 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.parser.LatexParser
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.parser.model.SourceRange
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.MathRunProvider
+import com.hrm.latex.renderer.font.MathSingleGlyph
+import com.hrm.latex.renderer.font.PreparedMathRun
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.layout.measurer.TextContentMeasurer
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.systemLatexFontFamilies
+import com.hrm.latex.renderer.model.textStyle
 import com.hrm.latex.renderer.utils.MathConstants
 import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -171,6 +180,72 @@ class OpenTypeTextLayoutTest {
     }
 
     @Test
+    fun preparedWholeRunUsesSignedInkAndKeepsOriginalSourceOwnership() {
+        val runs = PreparedProvider(families)
+        val configured = context.copy(mathFontProvider = runs)
+        val node = LatexNode.Text("ABC", sourceRange = SourceRange(4, 7))
+        val map = LayoutMap()
+        val layout = measureGroup(listOf(node), configured, measurer, density, map)
+        assertEquals(listOf("ABC"), runs.requests)
+        assertEquals(45f, layout.width)
+        assertEquals(35f, layout.height)
+        assertEquals(30f, layout.baseline)
+        assertNull(layout.singleGlyph)
+        assertNull(layout.topAccentAttachment)
+        pixels(listOf(layout), 100, 100)
+        assertEquals(listOf(Offset(23f, 50f)), runs.origins)
+        assertEquals(1, map.size)
+        assertSame(node, assertNotNull(map.entryAt(5)).node)
+        assertSame(node, assertNotNull(map.hitTest(10f, 10f)).node)
+        assertEquals(SourceRange(4, 7), node.sourceRange)
+
+        val single = measureNode(LatexNode.Text("A"), configured, measurer, density)
+        assertSame(runs.single, single.singleGlyph)
+        assertEquals(9f, single.topAccentAttachment)
+    }
+
+    @Test
+    fun overarrowReusesTheSameWholeBodyAndBaselineWithoutSingleGlyphKern() {
+        val runs = PreparedProvider(families)
+        val configured = context.copy(mathFontProvider = runs)
+        val accent = LatexParser().parse("\\overrightarrow{ABC}").children.single()
+        val layout = measureGroup(listOf(accent), configured, measurer, density)
+        assertEquals(listOf("ABC"), runs.requests)
+        assertNull(layout.singleGlyph)
+        pixels(listOf(layout), 200, 150)
+        assertEquals(20f + layout.baseline, runs.origins.single().y, 0.001f)
+        assertTrue(runs.origins.single().y - 30f >= 20f)
+        assertTrue(layout.height >= 35f)
+    }
+
+    @Test
+    fun rejectedWholeRunUsesOneComposeLayoutAndDoesNotRetrySingleGlyphs() {
+        val runs = PreparedProvider(families)
+        val configured = context.copy(mathFontProvider = runs)
+        for (text in listOf("A\u0301B", "A\u200dB", "A1B")) {
+            runs.requests.clear()
+            val actual = measureNode(LatexNode.Text(text), configured, measurer, density)
+            assertEquals(listOf(text), runs.requests)
+            val expected = measurer.measure(AnnotatedString(text.lowercase()), configured.copy(
+                fontStyle = FontStyle.Normal, fontWeight = FontWeight.Normal
+            ).textStyle())
+            assertEquals(expected.size.width.toFloat(), actual.width)
+            assertEquals(expected.size.height.toFloat(), actual.height)
+            assertEquals(expected.firstBaseline, actual.baseline)
+            assertNull(actual.singleGlyph)
+        }
+        for (source in listOf("\\text{ABC}", "\\operatorname{ABC}", "\\mathbb{ABC}", "\\mathtt{ABC}")) {
+            runs.requests.clear()
+            measureGroup(LatexParser().parse(source).children, configured, measurer, density)
+            assertTrue(runs.requests.isEmpty(), source)
+        }
+        runs.requests.clear()
+        measureNode(LatexNode.Text("ABC"), configured.copy(fontFamily = FontFamily.Monospace,
+            fontStyle = FontStyle.Normal), measurer, density)
+        assertTrue(runs.requests.isEmpty(), "Mismatched font must not use the owned run")
+    }
+
+    @Test
     fun publishedNodeLayoutConstructorsKeepTheirJvmDescriptors() {
         val floats = arrayOf(Float::class.javaPrimitiveType!!, Float::class.javaPrimitiveType!!,
             Float::class.javaPrimitiveType!!, Float::class.javaPrimitiveType!!)
@@ -208,6 +283,38 @@ class OpenTypeTextLayoutTest {
             }
         }
         return IntArray(width * height).also { image.readPixels(it) }
+    }
+
+    private class PreparedProvider(families: LatexFontFamilies) :
+        MathFontProvider by katexMathFontProvider(families), MathRunProvider {
+        override val usesKaTeXSizeFonts = false
+        val requests = mutableListOf<String>()
+        val origins = mutableListOf<Offset>()
+        val single = MathSingleGlyph(12f, Rect(-1f, -30f, 13f, 5f), 2f, 8f,
+            kern = { _, _ -> 0f }) { _, x, y -> origins += Offset(x, y) }
+
+        override fun transformText(text: String, role: MathFontRole, fontWeight: FontWeight?, fontStyle: FontStyle?): String =
+            text.lowercase()
+
+        override fun prepareSingleGlyph(text: String, role: MathFontRole, fontSizePx: Float,
+            fontWeight: FontWeight?, fontStyle: FontStyle?): MathSingleGlyph? = error("Do not shape twice")
+
+        override fun prepareMathRun(text: String, role: MathFontRole, fontSizePx: Float,
+            fontWeight: FontWeight?, fontStyle: FontStyle?): PreparedMathRun? {
+            assertEquals(FontWeight.Normal, fontWeight)
+            assertEquals(FontStyle.Normal, fontStyle)
+            requests += text.uppercase()
+            return when (text) {
+                "a" -> PreparedMathRun(single.advancePx, single.inkBoundsPx, 2f, single) { color, x, y ->
+                    single.draw(this, color, x, y)
+                }
+                "abc" -> PreparedMathRun(40f, Rect(-3f, -30f, 41f, 5f), 2f) { color, x, y ->
+                    origins += Offset(x, y)
+                    drawRect(color, Offset(x - 3f, y - 30f), Size(44f, 35f))
+                }
+                else -> null
+            }
+        }
     }
 
     // Simulate partial math-alphabet coverage; no external font or binary fixture is needed.
