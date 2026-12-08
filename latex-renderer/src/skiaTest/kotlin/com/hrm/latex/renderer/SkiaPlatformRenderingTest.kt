@@ -2,7 +2,9 @@
 
 package com.hrm.latex.renderer
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -12,7 +14,12 @@ import com.hrm.latex.renderer.export.ImageFormat
 import com.hrm.latex.renderer.export.LatexExporterState
 import com.hrm.latex.renderer.export.SvgExportConfig
 import com.hrm.latex.renderer.font.loadKatexFonts
+import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.layout.measureNode
 import com.hrm.latex.renderer.model.LatexConfig
+import com.hrm.latex.renderer.model.textStyle
+import com.hrm.latex.renderer.model.toContext
+import com.hrm.latex.renderer.utils.DelimiterRenderer
 import com.hrm.latex.renderer.utils.measureGlyphBounds
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.readResourceBytes
@@ -89,6 +96,69 @@ class SkiaPlatformRenderingTest {
                 assertFormulaPixels(image)
             }
         }
+    }
+
+    @Test
+    fun missingGlyphsKeepComposeFallbackBoundsAcrossSizesAndCacheEviction() = runTest {
+        val fonts = loadKatexFonts { readResourceBytes(it) }
+        val density = Density(1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr)
+        for (bytes in listOf(assertNotNull(fonts.mainBytes), assertNotNull(fonts.mathBytes))) {
+            for (size in listOf(16f, 32f, 64f)) {
+                assertNotNull(measureGlyphBounds("Ag", size, bytes), "Covered text keeps precise bounds")
+                for (text in listOf("中", "中文", "x中g")) {
+                    assertNull(measureGlyphBounds(text, size, bytes), "Do not measure .notdef: $text / $size")
+                }
+            }
+            val before = assertNotNull(measureGlyphBounds("Ag", 32f, bytes))
+            // Distinct array identities exceed both platform caches' capacity without new fonts.
+            repeat(33) { assertNull(measureGlyphBounds("x中g", 32f, bytes.copyOf())) }
+            assertNull(measureGlyphBounds("中", 64f, bytes))
+            val after = assertNotNull(measureGlyphBounds("Ag", 32f, bytes))
+            assertEquals(before.inkTopPx, after.inkTopPx)
+            assertEquals(before.inkBottomPx, after.inkBottomPx)
+            assertEquals(before.inkWidth, after.inkWidth)
+        }
+        for (size in listOf(16, 32, 64)) {
+            val context = LatexConfig(fontSize = size.sp).toContext(false, fonts)
+            for (text in listOf("中", "中文", "x中g")) {
+                val math = measurer.measure(AnnotatedString(text),
+                    context.copy(fontFamily = fonts.math, fontStyle = FontStyle.Italic).textStyle())
+                val node = measureNode(LatexNode.Text(text), context, measurer, density)
+                assertEquals(math.size.height.toFloat(), node.height)
+                assertEquals(math.firstBaseline, node.baseline)
+                val main = measurer.measure(AnnotatedString(text), context.textStyle())
+                val delimiter = DelimiterRenderer.measureText(text, context, measurer, fonts.mainBytes, density)
+                assertEquals(main.size.height.toFloat(), delimiter.height)
+                assertEquals(main.firstBaseline, delimiter.baseline)
+            }
+        }
+    }
+
+    @Test
+    fun fallbackOperatorsAndTextAccentsPreserveTheMeasuredLineAndDescent() = runTest {
+        val fonts = loadKatexFonts { readResourceBytes(it) }
+        val density = Density(1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr)
+        val context = LatexConfig(fontSize = 40.sp).toContext(false, fonts)
+        // A symbolic operator can require fallback even in the Size2 family.
+        val text = "中+"
+        assertNull(measureGlyphBounds(text, 40f, assertNotNull(fonts.size2Bytes)))
+        val operator = measureNode(LatexNode.BigOperator(text, limitsMode = LatexNode.BigOperator.LimitsMode.LIMITS),
+            context, measurer, density)
+        val direct = measurer.measure(AnnotatedString(text),
+            context.copy(fontFamily = fonts.size2, fontStyle = FontStyle.Normal).textStyle())
+        assertEquals(direct.size.height.toFloat(), operator.height)
+        assertEquals(direct.firstBaseline, operator.baseline)
+
+        val baseNode = LatexNode.TextMode("中")
+        val base = measureNode(baseNode, context, measurer, density)
+        val dot = assertNotNull(measureGlyphBounds(".", 40f, assertNotNull(fonts.mainBytes)))
+        val accented = measureNode(LatexNode.TextAccent(baseNode, LatexNode.TextAccent.Kind.DOT_BELOW),
+            context, measurer, density)
+        val gap = assertNotNull(context.mathFontProvider).xHeight(40f) / 4f
+        assertEquals(base.height + gap + dot.inkBottomPx - dot.inkTopPx, accented.height, 0.001f)
+        assertEquals(base.baseline, accented.baseline)
     }
 
     @Test

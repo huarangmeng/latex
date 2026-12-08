@@ -292,6 +292,11 @@ failures fall back to system fonts without crashing. A failed attempt is not ret
 until the process restarts. Web apps must make the font resources available before
 the first formula requests them.
 
+KaTeX does not cover every character (for example, Chinese). On Skia targets, a missing
+glyph makes ink measurement retain Compose's actual text layout instead of trimming to
+the original font's `.notdef` box. Fallback appearance still depends on fonts available
+to the host; no additional CJK fonts are bundled.
+
 Explicit `LatexConfig.fontFamilies` takes priority and bypasses automatic loading.
 For example, `LatexConfig(fontFamilies = systemLatexFontFamilies())` always selects
 system fonts (`systemLatexFontFamilies` is in `com.hrm.latex.renderer.model`).

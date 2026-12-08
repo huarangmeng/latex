@@ -82,7 +82,8 @@ internal class GlyphTypefaceCache(
         return Font(typeface, fontSizePx).use { font ->
             // 获取字符串对应的 glyph IDs。
             val glyphIds = font.getStringGlyphs(text)
-            if (glyphIds.isEmpty()) return@use null
+            // glyph 0 is this face's .notdef, not the glyph Compose selects via fallback.
+            if (glyphIds.isEmpty() || glyphIds.any { it.toInt() == 0 }) return@use null
 
             // 获取每个 glyph 的精确 bounding box。
             val glyphBoundsArray = font.getBounds(glyphIds)
