@@ -126,6 +126,8 @@
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$`（行内）, `$$...$$`（展示）。分母、根式、下标等位置会自动使用 cramped 样式；也支持 `\cramped{...}`、`\cramped[\scriptstyle]{...}` 和 LuaTeX 的四个 `\cramped...style` 命令。
 
+箭头标注、堆叠标注及张量指标会转换数学样式，嵌套上下标和 `\mathchoice` 因而使用正确级别；下方标注/指标使用 cramped 样式。`\substack` 每行显式使用非 cramped 的 `\scriptstyle`，放入上下限不会再次缩小。AMS `\sideset` 使用展示样式的运算符及 script 样式的四角标注；mathtools `\prescript` 的两个参数盒均选择下一级字号并保持非 cramped。
+
 数学模式中的 `-` 使用减号字形（−，U+2212），上下标中也一样；二元减法和一元负号遵循各自的 TeX 间距规则。`\text{well-known}` 等文本命令保留原始连字符。
 </details>
 

@@ -27,8 +27,7 @@ import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
-import com.hrm.latex.renderer.model.shrink
-import com.hrm.latex.renderer.utils.MathConstants
+import com.hrm.latex.renderer.model.applyMathStyle
 import kotlin.reflect.KClass
 
 /**
@@ -53,7 +52,8 @@ internal class SubstackMeasurer : NodeMeasurer {
             return NodeLayout(0f, 0f, 0f) { _, _ -> }
         }
 
-        val substackContext = context.shrink(MathConstants.SCRIPT_SCALE)
+        // AMS subarray 每行显式使用 \scriptstyle；已在上下限中时不能再缩小。
+        val substackContext = context.applyMathStyle(LatexNode.MathStyle.MathStyleType.SCRIPT)
         val fontSizePx = with(density) { substackContext.fontSize.toPx() }
         val rowSpacing = fontSizePx * 0.15f
 

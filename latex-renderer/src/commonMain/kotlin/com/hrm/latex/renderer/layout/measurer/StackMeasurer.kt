@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
-import com.hrm.latex.renderer.model.shrink
+import com.hrm.latex.renderer.model.toLimitStyle
 import com.hrm.latex.renderer.utils.MathConstants
 import kotlin.math.max
 import kotlin.reflect.KClass
@@ -81,14 +81,11 @@ internal class StackMeasurer : NodeMeasurer {
         // 基础内容已是按 KaTeX TTF 真实墨迹边界测量的盒子。
         val baseLayout = measureGroup(listOf(baseNode), context)
 
-        // 上下内容使用较小字体（0.7倍）
-        val scriptStyle = context.shrink(MathConstants.STACK_SCRIPT_SCALE)
-
-        // 测量上方内容（如果有）- 包装成List
-        val aboveLayout = aboveNode?.let { measureGroup(listOf(it), scriptStyle) }
-
-        // 测量下方内容（如果有）- 包装成List
-        val belowLayout = belowNode?.let { measureGroup(listOf(it), scriptStyle) }
+        // \overset、\underset 和 \stackrel 的标注遵循运算符上下限样式。
+        val aboveLayout = aboveNode?.let { measureGroup(listOf(it), context.toLimitStyle()) }
+        val belowLayout = belowNode?.let {
+            measureGroup(listOf(it), context.toLimitStyle(isLowerLimit = true))
+        }
 
         // 计算总宽度（取最宽的元素）
         val totalWidth = max(

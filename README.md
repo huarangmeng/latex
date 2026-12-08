@@ -126,6 +126,8 @@ The renderer uses LaTeX's fallback shapes for `\textsw{...}` / `\swshape` (itali
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$` (inline), `$$...$$` (display). Denominators, radicals, and subscripts use cramped style automatically. Manual controls include `\cramped{...}`, `\cramped[\scriptstyle]{...}`, and LuaTeX's four `\cramped...style` commands.
 
+Arrow labels, stacked annotations, and tensor indices advance the math style, including nested scripts and `\mathchoice`; lower labels/indices use cramped style. `\substack` rows explicitly use non-cramped `\scriptstyle`, without shrinking again inside limits. AMS `\sideset` uses a display-style operator with script-style corners; mathtools `\prescript` selects the next script size for both non-cramped argument boxes.
+
 In math mode, `-` produces the minus sign (−, U+2212), including in scripts. Binary and unary minus use the corresponding TeX spacing. Text commands such as `\text{well-known}` keep literal hyphens.
 </details>
 
