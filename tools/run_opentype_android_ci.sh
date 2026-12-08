@@ -35,10 +35,21 @@ for ((attempt=0; attempt<180; attempt++)); do
 done
 [[ "$booted" == true ]]
 "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell input keyevent 82
+if [[ "$api" == 23 ]]; then
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell pm path android
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell df /data
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell ps
+fi
 test_status=0
 "$repo/gradlew" -p "$repo" :androidapp:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.class=com.hrm.latex.demo.RealOpenTypeInstrumentationTest \
-    --max-workers=2 --console=plain || test_status=$?
+    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+    --max-workers=2 --console=plain --info || test_status=$?
+if [[ "$api" == 23 && "$test_status" -ne 0 ]]; then
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell df /data || true
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell ps || true
+    "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell dumpsys package com.hrm.latex.demo || true
+fi
 mkdir -p "$repo/androidapp/build/reports/androidTests/opentype-images"
 "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" pull \
     /sdcard/Android/data/com.hrm.latex.demo/files/opentype-evidence \
