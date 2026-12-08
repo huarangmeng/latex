@@ -36,15 +36,26 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
  * @property height 墨水边界高度
  * @property baseline 基线距离顶部的距离，始终 >= 0
  * @property italicCorrection 字形右侧斜体修正；上标保留，下标会回退该距离
+ * @property topAccentAttachment 单字形顶部重音附着点，相对布局左侧的像素坐标；未知或复合内容为 null
  * @property draw 绘制回调。(x, y) 是元素左上角的绝对画布坐标，由父级传入。
  */
-class NodeLayout(
+class NodeLayout internal constructor(
     val width: Float,
     val height: Float,
     val baseline: Float,
     val italicCorrection: Float = 0f,
+    internal val topAccentAttachment: Float?,
     val draw: DrawScope.(x: Float, y: Float) -> Unit
 ) {
+    // 保留已发布构造器及其默认参数桥；内部附着点不改变旧客户端的链接签名。
+    constructor(
+        width: Float,
+        height: Float,
+        baseline: Float,
+        italicCorrection: Float = 0f,
+        draw: DrawScope.(x: Float, y: Float) -> Unit
+    ) : this(width, height, baseline, italicCorrection, null, draw)
+
     companion object {
         internal val EMPTY: NodeLayout
             get() = NodeLayout(0f, 0f, 0f) { _, _ -> }

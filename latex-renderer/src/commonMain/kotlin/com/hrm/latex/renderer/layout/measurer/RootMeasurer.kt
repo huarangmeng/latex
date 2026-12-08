@@ -55,7 +55,8 @@ internal class RootMeasurer : NodeMeasurer {
         node as LatexNode.Root
         val indexStyle = context.copy(
             fontSize = context.fontSize *
-                (MathStyle.SCRIPT_SCRIPT.scaleFactor() / context.mathStyle.scaleFactor()),
+                (MathStyle.SCRIPT_SCRIPT.scaleFactor(context.mathFontProvider) /
+                    context.mathStyle.scaleFactor(context.mathFontProvider)),
             mathStyle = MathStyle.SCRIPT_SCRIPT
         )
         val content = measureGroup(listOf(node.content), context.copy(isCramped = true))
@@ -81,7 +82,7 @@ internal class RootMeasurer : NodeMeasurer {
         return layoutRoot(surd, content, index, ruleThickness, fontSizePx, context, targetHeight)
     }
 
-    private fun layoutRoot(
+    internal fun layoutRoot(
         surd: NodeLayout,
         content: NodeLayout,
         index: NodeLayout?,
@@ -93,29 +94,42 @@ internal class RootMeasurer : NodeMeasurer {
         val bodyHeight = max(targetHeight, surd.height)
         val surdY = bodyHeight - surd.height
         val contentY = bodyHeight - content.height
-        val contentX = surd.width + fontSizePx * CONTENT_LEFT_KERN
-        val width = contentX + content.width + fontSizePx * CONTENT_RIGHT_KERN
-        val indexX = max(0f, surd.width * 0.5f - (index?.width ?: 0f))
-        val indexY = bodyHeight * 0.3f - (index?.height ?: 0f)
+        val degree = if (index != null) context.mathFontProvider?.radicalDegreeMetrics(fontSizePx) else null
+        val surdX = if (degree != null && index != null) {
+            degree.kernBeforePx + index.width + degree.kernAfterPx
+        } else 0f
+        val contentX = surdX + surd.width + fontSizePx * CONTENT_LEFT_KERN
+        val bodyRight = contentX + content.width + fontSizePx * CONTENT_RIGHT_KERN
+        val indexX = degree?.kernBeforePx ?: max(0f, surd.width * 0.5f - (index?.width ?: 0f))
+        val indexY = when {
+            index == null -> 0f
+            degree != null -> bodyHeight - surd.height * degree.bottomRaiseRatio - index.height
+            else -> bodyHeight * 0.3f - index.height
+        }
+        // 负 kern 与长指数可伸出根号主体；只扩边界，不改变横线与根号的连接。
+        val left = minOf(0f, surdX, if (index != null) indexX else 0f)
+        val right = max(bodyRight, if (index != null) indexX + index.width else 0f)
         val topPadding = max(0f, -indexY)
+        val bottom = max(bodyHeight, if (index != null) indexY + index.height else 0f)
 
         return NodeLayout(
-            width = width,
-            height = bodyHeight + topPadding,
+            width = right - left,
+            height = bottom + topPadding,
             baseline = topPadding + contentY + content.baseline
         ) { x, y ->
-            index?.draw(this, x + indexX, y + topPadding + indexY)
-            surd.draw(this, x, y + topPadding + surdY)
+            val originX = x - left
+            index?.draw(this, originX + indexX, y + topPadding + indexY)
+            surd.draw(this, originX + surdX, y + topPadding + surdY)
             drawLine(
                 color = context.color,
                 start = Offset(
-                    x + surd.width - fontSizePx * 0.02f,
+                    originX + surdX + surd.width - fontSizePx * 0.02f,
                     y + topPadding + surdY
                 ),
-                end = Offset(x + width, y + topPadding + surdY),
+                end = Offset(originX + bodyRight, y + topPadding + surdY),
                 strokeWidth = ruleThickness
             )
-            content.draw(this, x + contentX, y + topPadding + contentY)
+            content.draw(this, originX + contentX, y + topPadding + contentY)
         }
     }
 }

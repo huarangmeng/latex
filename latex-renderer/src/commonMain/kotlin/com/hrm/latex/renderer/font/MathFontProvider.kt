@@ -23,9 +23,35 @@
 package com.hrm.latex.renderer.font
 
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 
-/** KaTeX TTF 字体度量的统一入口。 */
-internal interface MathFontProvider {
+/** 数学字体度量；不依赖具体字体格式，可由可选模块提供。除注明的比例外，数值均为布局像素。 */
+interface MathFontProvider {
+    /** 配套 KaTeX Size 字体只能用于其原有的字形编码。 */
+    val usesKaTeXSizeFonts: Boolean get() = true
+
+    /** 数学字母可映射到字体中的真实样式字形；普通文本与正体命令不参与转换。 */
+    fun transformText(
+        text: String,
+        role: MathFontRole,
+        fontWeight: FontWeight?,
+        fontStyle: FontStyle?
+    ): String = text
+
+    /** 返回已准备的真实纵向变体／拼装；无字形绘制后端或无对应字形时使用既有回退。 */
+    fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? = null
+
+    /** 展示模式大算子最小高度；仅在已提供字形变体后端时使用。 */
+    fun displayOperatorMinHeight(fontSizePx: Float): Float = fontSizePx
+
+    /** 相对正文字号的比例；0 为正文，1 为 script，2 及以上为 scriptScript。 */
+    fun scriptScaleFactor(scriptLevel: Int): Float = when {
+        scriptLevel <= 0 -> 1f
+        scriptLevel == 1 -> 0.7f
+        else -> 0.5f
+    }
+
     fun axisHeight(fontSizePx: Float): Float
     fun fractionRuleThickness(fontSizePx: Float): Float
     fun fractionNumeratorDisplayGap(fontSizePx: Float): Float
@@ -34,6 +60,11 @@ internal interface MathFontProvider {
     fun fractionDenominatorGap(fontSizePx: Float): Float
     fun fractionNumeratorShiftUp(fontSizePx: Float, displayStyle: Boolean, hasRule: Boolean): Float
     fun fractionDenominatorShiftDown(fontSizePx: Float, displayStyle: Boolean): Float
+    fun fractionDenominatorShiftDown(fontSizePx: Float, displayStyle: Boolean, hasRule: Boolean): Float =
+        fractionDenominatorShiftDown(fontSizePx, displayStyle)
+    /** 无横线分式／二项式的最小上下间隙。 */
+    fun stackGapMin(fontSizePx: Float, displayStyle: Boolean): Float =
+        fractionRuleThickness(fontSizePx) * if (displayStyle) 7f else 3f
     fun superscriptShiftUp(fontSizePx: Float): Float
     fun superscriptShiftUp(fontSizePx: Float, displayStyle: Boolean, crampedStyle: Boolean): Float =
         superscriptShiftUp(fontSizePx)
@@ -42,12 +73,17 @@ internal interface MathFontProvider {
         subscriptShiftDown(fontSizePx)
     fun superscriptDrop(fontSizePx: Float): Float = 0f
     fun subscriptDrop(fontSizePx: Float): Float = 0f
+    /** TeX 默认度量按脚本字号；OpenType MATH 的 drop 常量属于基底字体。 */
+    fun superscriptDrop(baseFontSizePx: Float, scriptFontSizePx: Float): Float = superscriptDrop(scriptFontSizePx)
+    fun subscriptDrop(baseFontSizePx: Float, scriptFontSizePx: Float): Float = subscriptDrop(scriptFontSizePx)
     fun xHeight(fontSizePx: Float): Float
     fun spaceAfterScript(fontSizePx: Float): Float = fontSizePx * 0.05f
     fun subSuperscriptGapMin(fontSizePx: Float): Float
     fun radicalDisplayVerticalGap(fontSizePx: Float): Float
     fun radicalVerticalGap(fontSizePx: Float): Float
     fun radicalRuleThickness(fontSizePx: Float): Float
+    /** null 保留既有根指数布局；仅有根指数时使用。 */
+    fun radicalDegreeMetrics(fontSizePx: Float): RadicalDegreeMetrics? = null
     fun upperLimitGap(fontSizePx: Float, limitDepthPx: Float): Float
     fun lowerLimitGap(fontSizePx: Float, limitHeightPx: Float): Float
     fun italicCorrection(glyphChar: String, fontSizePx: Float): Float
@@ -60,7 +96,19 @@ internal interface MathFontProvider {
     fun fontBytes(role: MathFontRole): ByteArray?
 }
 
-/** KaTeX 字体集中的字形角色。 */
+/**
+ * 根指数度量。
+ * @param bottomRaiseRatio 指数底边相对根号底边提升的比例，以实际根号字形高度为基准。
+ * @param kernBeforePx 指数之前的水平间距，可为负。
+ * @param kernAfterPx 指数与根号之间的水平间距，可为负。
+ */
+data class RadicalDegreeMetrics(
+    val bottomRaiseRatio: Float,
+    val kernBeforePx: Float,
+    val kernAfterPx: Float,
+)
+
+/** 数学字体的排版角色；具体字体映射由 provider 提供。 */
 enum class MathFontRole {
     ROMAN,
     MATH_ITALIC,

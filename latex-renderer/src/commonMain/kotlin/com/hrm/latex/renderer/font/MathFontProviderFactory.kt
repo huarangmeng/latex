@@ -24,7 +24,10 @@ package com.hrm.latex.renderer.font
 
 import com.hrm.latex.renderer.model.LatexFontFamilies
 
-/** Creates the single supported KaTeX TTF metrics/font provider. */
+/** 供外部 provider 委托未覆盖的度量；与未注入 provider 时的默认行为一致。 */
+fun katexMathFontProvider(fontFamilies: LatexFontFamilies): MathFontProvider = TtfFontSetProvider(fontFamilies)
+
+/** 默认路径继续使用配套 KaTeX 字体的度量。 */
 internal object MathFontProviderFactory {
     fun create(fontFamilies: LatexFontFamilies): MathFontProvider =
         TtfFontSetProvider(fontFamilies)

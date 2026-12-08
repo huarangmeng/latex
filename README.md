@@ -298,6 +298,14 @@ system fonts (`systemLatexFontFamilies` is in `com.hrm.latex.renderer.model`).
 Reuse the config with `LatexAutoWrap`, `LatexEditor`, `rememberLatexMeasurer`, and
 `rememberLatexExporter` for consistent fonts.
 
+### Optional OpenType MATH metrics (draft)
+
+`latex-fonts-opentype` supplies bounded MATH/cmap parsing, math alphabet mapping, and an injectable `MathFontProvider` for host-loaded fonts such as NCM and STIX. The renderer does not depend on this module; omitting `LatexConfig.mathFontProvider` preserves the existing KaTeX path.
+
+Configure font families and their provider together, and reuse the same `LatexConfig` for measurement, rendering, editing, and export. Markdown hosts can pass that configuration without a font-specific AST or a second prose renderer.
+
+This draft supports core script scaling, radical-degree placement, ruleless fraction/stack metrics, and optional vertical variants/assembly using real glyph paths on Skia targets. Delimiters and display-style symbol operators reuse prepared geometry; non-KaTeX accents use the rendered glyph's attachment and ink bounds. Android retains the existing glyph fallback to preserve screen/SVG drawing contracts. Radical joins, horizontal assembly, MathKern, and shaping are not implemented. **This is not complete OpenType math layout; build/test coverage and real-font acceptance must be checked per platform.** See the [module guide](latex-fonts-opentype/README.md) for usage and limits.
+
 ### Theme Configuration
 
 Use `LatexTheme` to control formula foreground/background colors:

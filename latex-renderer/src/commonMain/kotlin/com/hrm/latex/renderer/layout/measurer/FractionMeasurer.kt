@@ -113,7 +113,7 @@ internal class FractionMeasurer : NodeMeasurer {
         var numeratorShift = provider?.fractionNumeratorShiftUp(
             fontSizePx, displayStyle, hasRule
         ) ?: fontSizePx * if (displayStyle) 0.677f else if (hasRule) 0.394f else 0.444f
-        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle)
+        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle, hasRule)
             ?: fontSizePx * if (displayStyle) 0.686f else 0.345f
 
         val numeratorDepth = numeratorLayout.height - numeratorLayout.baseline
@@ -130,7 +130,8 @@ internal class FractionMeasurer : NodeMeasurer {
                 denominatorShift += denominatorClearance - denominatorGap
             }
         } else {
-            val clearance = if (displayStyle) defaultRuleThickness * 7f else defaultRuleThickness * 3f
+            val clearance = provider?.stackGapMin(fontSizePx, displayStyle)
+                ?: defaultRuleThickness * if (displayStyle) 7f else 3f
             val current = (numeratorShift - numeratorDepth) -
                 (denominatorHeight - denominatorShift)
             if (current < clearance) {
