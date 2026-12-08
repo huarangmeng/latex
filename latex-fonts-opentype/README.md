@@ -98,7 +98,7 @@ val config = remember(font, family, fallback, glyphs) {
 
 ## 可选横向字形绘制
 
-此能力仍是未发布草稿，依赖 OpenType 基础能力（PR #77）及独立 `WIDETILDE` 语义／矢量回退（PR #79）；下述 API 不能视为已发布版本的可用接口。
+下述 API 仍未发布，接入时需确认所用版本包含这些接口。
 
 - 同一个 glyph source 也为 `MathFontProvider.stretchHorizontal(codePoint, fontSizePx, minimumWidthPx)` 准备横向字形；接口默认返回 null，不改变默认 KaTeX，也不改变已有 `MathGlyphLayout`、`NodeLayout`、`LatexConfig` 构造器。
 - 查询 `variants(gid, vertical = false)`，优先选择满足目标的最小 variant，否则用与纵向共用的有界长度规划器展开 assembly。横向 parts 保留从左到右的顺序与共用基线，只平移路径；不旋转纵向路径，也不将普通字形横向拉伸。
@@ -125,7 +125,7 @@ val config = remember(font, family, fallback, glyphs) {
 - 自有 CFF/CFF2/glyf 轮廓解析器、复杂多层箭头专用排版、根号横线连接排版及完整 OpenType shaping。纵横向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
 - 左侧脚本、多 glyph/复杂盒 MathKern、完整数学 GSUB/GPOS 特性控制、`ssty` / `dtls` / `flac` shaping。单 scalar 准备仅使用平台 TextLine，不解析 shaping 表。
 - Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
-- 将所有 MATH 常量与全部命令接入字体专用布局；tensor、substack、部分箭头标签等仍可能使用原有显式缩小比例，不能把核心脚本路径接入泛化成所有命令均遵循 MATH。
+- 将所有 MATH 常量与全部命令接入字体专用布局。
 - 正文中西文间距、标点避头尾、两端对齐、独立 AST 或第二套正文渲染器；这些不属于数学字体模块。
 - 自动字体加载、缺字自动换 provider、所有数学 alphabet 风格，或消除所有 Compose 合成粗斜体与数学专用字形之间的差异。
 
