@@ -485,6 +485,12 @@ val basicLatexPreviewGroups = listOf(
                 """\text{\'{e} \`{a} \^{o} \~{n} \={a} \u{a} \.{z} \"{o} \r{a} \H{o} \v{c} \t{oo}}"""),
             PreviewItem("47", "Text accents below, dotless bases, and styles",
                 """\text{\d{a}\ \b{b}\ \c{c}\ \'{\i}\ \textbf{\'{E}}\ \textit{\v{S}}\ \l\L}"""),
+            PreviewItem("48", "Tilde and wide tilde",
+                """\tilde{x}\quad\widetilde{x}\quad\tilde{abcdefgh}\quad\widetilde{abcdefgh}"""),
+            PreviewItem("49", "Wide tilde with nested accents and scripts",
+                """\widetilde{\widetilde{AB}+\tilde{x}}_i^2\quad x^{\widetilde{AB}}_{\widetilde{xy}}"""),
+            PreviewItem("50", "Wide tilde over fractions and shifted bases",
+                """\widetilde{\frac{a+b}{c+d}}\quad\skew{-4}\widetilde{AB}\quad\skew4\widetilde{AB}"""),
         )
     ),
     PreviewGroup(

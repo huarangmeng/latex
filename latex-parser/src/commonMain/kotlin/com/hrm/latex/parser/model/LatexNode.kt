@@ -509,7 +509,9 @@ sealed class LatexNode {
             WIDECHECK, OVERLEFTRIGHTARROW, UNDERLEFTARROW, UNDERRIGHTARROW,
             OVERPAREN, UNDERPAREN, DDDDOT, CENTER_NOT, SLASHED,
             OVER_RIGHT_DOUBLE, OVER_LEFT_HARPOON, OVER_RIGHT_HARPOON, UNDER_BOTH_ARROWS,
-            OVER_GROUP, UNDER_GROUP, OVER_SEGMENT, UNDER_SEGMENT, UNDER_TILDE
+            OVER_GROUP, UNDER_GROUP, OVER_SEGMENT, UNDER_SEGMENT, UNDER_TILDE,
+            // Append new semantics so existing accent ordinals remain stable.
+            WIDETILDE
         }
 
         override fun children() = listOf(content)

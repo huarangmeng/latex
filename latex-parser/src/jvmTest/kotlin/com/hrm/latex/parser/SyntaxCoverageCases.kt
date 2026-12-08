@@ -205,7 +205,7 @@ private fun MutableList<SyntaxCoverageCase>.fontsAndText() {
 
 private fun MutableList<SyntaxCoverageCase>.ornamentsAndSpacing() {
     values(
-        "hat=HAT tilde=TILDE widetilde=TILDE bar=OVERLINE overline=OVERLINE underline=UNDERLINE " +
+        "hat=HAT tilde=TILDE widetilde=WIDETILDE bar=OVERLINE overline=OVERLINE underline=UNDERLINE " +
             "dot=DOT ddot=DDOT dddot=DDDOT ddddot=DDDDOT centernot=CENTER_NOT slashed=SLASHED vec=VEC " +
             "overbrace=OVERBRACE underbrace=UNDERBRACE widehat=WIDEHAT overrightarrow=OVERRIGHTARROW " +
             "overleftarrow=OVERLEFTARROW cancel=CANCEL bcancel=BCANCEL xcancel=XCANCEL grave=GRAVE acute=ACUTE " +

@@ -290,15 +290,17 @@ class MathMLVisitor : BaseLatexVisitor<String>() {
 
     override fun visitAccent(node: LatexNode.Accent): String {
         val content = visit(node.content)
-        fun over(mark: String): String {
-            val operator = "<mo>$mark</mo>"
+        fun over(mark: String, stretchy: Boolean = false): String {
+            val operator = if (stretchy) "<mo stretchy=\"true\">$mark</mo>" else "<mo>$mark</mo>"
             val shifted = if (node.skewMu == 0f) operator else
                 "<mpadded lspace=\"${node.skewMu / 18f}em\" width=\"+0em\">$operator</mpadded>"
-            return "<mover>$content$shifted</mover>"
+            val accent = if (stretchy) " accent=\"true\"" else ""
+            return "<mover$accent>$content$shifted</mover>"
         }
         return when (node.accentType) {
             LatexNode.Accent.AccentType.HAT -> over("^")
             LatexNode.Accent.AccentType.TILDE -> over("~")
+            LatexNode.Accent.AccentType.WIDETILDE -> over("~", stretchy = true)
             LatexNode.Accent.AccentType.BAR -> over("¯")
             LatexNode.Accent.AccentType.DOT -> over("˙")
             LatexNode.Accent.AccentType.DDOT -> over("¨")
