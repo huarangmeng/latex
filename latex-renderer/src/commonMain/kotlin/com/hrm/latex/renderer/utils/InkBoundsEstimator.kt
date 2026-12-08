@@ -61,7 +61,7 @@ class InkBounds(
  * 墨水边界测量器。
  *
  * 优先使用平台原生 API 通过 [measureGlyphBounds] 获取精确的 glyph bounding box，
- * 当字体字节数据不可用时回退到基于 baseline 的启发式估算。
+ * 缺字或测量失败时保留 Compose 实际文本布局；只有缺少字体字节时才使用类别启发式估算。
  */
 internal object InkBoundsEstimator {
 

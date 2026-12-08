@@ -22,10 +22,12 @@
 
 package com.hrm.latex.fonts.opentype
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.MathKernCorner
 import com.hrm.latex.renderer.model.systemLatexFontFamilies
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +61,49 @@ class OpenTypeMathFontTest {
         assertTrue(assembly.parts.first().isExtender)
         assertEquals(9, assembly.parts.last().glyphId)
         assertNull(font.variants(6, vertical = false))
+    }
+
+    @Test
+    fun mathKernUsesAllCornersAndUpperBoundIncludingConstantAndMissingCorners() {
+        val bytes = fixture(kern = true)
+        val font = OpenTypeMathFont(bytes)
+        bytes.fill(0)
+        val tr = MathKernCorner.TOP_RIGHT
+        for ((height, expected) in listOf(-101f to -80, -100f to -20, -99f to -20,
+            199.99f to -20, 200f to 50, 200.01f to 50, 10000f to 50)) {
+            assertEquals(expected, font.mathKern(6, tr, height), "height=$height")
+        }
+        assertEquals(-100, font.mathKern(6, MathKernCorner.BOTTOM_RIGHT, -10000f))
+        assertEquals(-100, font.mathKern(6, MathKernCorner.BOTTOM_RIGHT, 10000f))
+        assertEquals(15, font.mathKern(6, MathKernCorner.TOP_LEFT, 0f))
+        assertEquals(86, font.mathKern(6, MathKernCorner.BOTTOM_LEFT, 0f))
+        assertEquals(0, font.mathKern(2, tr, 0f))
+        assertEquals(0, OpenTypeMathFont(fixture()).mathKern(6, tr, 0f))
+        val absent = fixture(kern = true).also { it.put16(tableOffset(it, 3) + 338, 0) }
+        assertEquals(0, OpenTypeMathFont(absent).mathKern(6, MathKernCorner.TOP_LEFT, 0f))
+        assertFailsWith<IllegalArgumentException> { font.mathKern(16, tr, 0f) }
+        assertFailsWith<IllegalArgumentException> { font.mathKern(6, tr, Float.NaN) }
+    }
+
+    @Test
+    fun rejectsMalformedMathKernOffsetsCountsOrderingAndDeviceReferences() {
+        val mutations: List<(ByteArray, Int) -> Unit> = listOf(
+            { b, m -> b.put16(m + 230, 0xffff) }, // MathKernInfo outside MATH
+            { b, m -> b.put16(m + 332, 2) }, // Coverage points into header
+            { b, m -> b.put16(m + 334, 2) }, // Coverage/count mismatch
+            { b, m -> b.put16(m + 336, 4) }, // corner points into records
+            { b, m -> b.put16(m + 336, 0xffff) },
+            { b, m -> b.put16(m + 350, 0xffff) }, // n heights needs n+1 values
+            { b, m -> b.put16(m + 356, -100) }, // duplicate, not increasing
+            { b, m -> b.put16(m + 356, -101) }, // descending
+            { b, m -> b.put16(m + 354, 2) }, // device points into height array
+            { b, m -> b.put16(m + 354, 0xffff) },
+        )
+        for (mutate in mutations) {
+            val bytes = fixture(kern = true)
+            mutate(bytes, tableOffset(bytes, 3))
+            assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(bytes) }
+        }
     }
 
     @Test
@@ -151,7 +196,7 @@ class OpenTypeMathFontTest {
         val extender = OpenTypeMathGlyphPart(2, 50, 50, 400, true)
         val top = OpenTypeMathGlyphPart(3, 50, 50, 200, false)
         val assembly = OpenTypeMathGlyphAssembly(0, listOf(bottom, extender, top))
-        val plan = requireNotNull(planVerticalGlyphAssembly(assembly, 20, 1100.0))
+        val plan = requireNotNull(planGlyphAssembly(assembly, 20, 1100.0))
         assertEquals(listOf(bottom, extender, extender, top), plan.parts)
         assertEquals(0.0, plan.origins.first())
         assertTrue((1 until plan.origins.size).all { plan.origins[it] > plan.origins[it - 1] })
@@ -160,9 +205,9 @@ class OpenTypeMathFontTest {
             val overlap = plan.parts[index].fullAdvance - (plan.origins[index + 1] - plan.origins[index])
             assertTrue(overlap in 20.0..50.0)
         }
-        assertNull(planVerticalGlyphAssembly(assembly, 51, 1100.0))
-        assertNull(planVerticalGlyphAssembly(assembly, 20, Double.POSITIVE_INFINITY))
-        assertNull(planVerticalGlyphAssembly(assembly, 20, 1e20))
+        assertNull(planGlyphAssembly(assembly, 51, 1100.0))
+        assertNull(planGlyphAssembly(assembly, 20, Double.POSITIVE_INFINITY))
+        assertNull(planGlyphAssembly(assembly, 20, 1e20))
     }
 
     @Test
@@ -170,15 +215,103 @@ class OpenTypeMathFontTest {
         val bottom = OpenTypeMathGlyphPart(1, 0, 250, 200, false)
         val top = OpenTypeMathGlyphPart(2, 50, 0, 200, false)
         val assembly = OpenTypeMathGlyphAssembly(0, listOf(bottom, top))
-        val plan = requireNotNull(planVerticalGlyphAssembly(assembly, 20, 360.0))
+        val plan = requireNotNull(planGlyphAssembly(assembly, 20, 360.0))
         assertEquals(160.0, plan.origins[1], 0.00001)
         assertEquals(360.0, plan.origins[1] + top.fullAdvance, 0.00001)
-        assertNull(planVerticalGlyphAssembly(assembly, 51, 360.0))
+        assertNull(planGlyphAssembly(assembly, 51, 360.0))
 
         val longBoth = assembly.copy(parts = listOf(bottom, top.copy(startConnectorLength = 250)))
-        val bounded = requireNotNull(planVerticalGlyphAssembly(longBoth, 20, 200.0))
+        val bounded = requireNotNull(planGlyphAssembly(longBoth, 20, 200.0))
         assertTrue(bounded.origins[1] >= bounded.origins[0])
-        assertNull(planVerticalGlyphAssembly(longBoth, 201, 360.0))
+        assertNull(planGlyphAssembly(longBoth, 201, 360.0))
+    }
+
+    @Test
+    fun sharedAssemblyKeepsSymmetricExtendersAndRejectsInvalidOrExcessiveWork() {
+        val left = OpenTypeMathGlyphPart(1, 0, 60, 200, false)
+        val extender = OpenTypeMathGlyphPart(2, 80, 80, 100, true)
+        val middle = OpenTypeMathGlyphPart(3, 60, 60, 200, false)
+        val right = OpenTypeMathGlyphPart(4, 60, 0, 200, false)
+        val assembly = OpenTypeMathGlyphAssembly(0, listOf(left, extender, middle, extender, right))
+        val plan = requireNotNull(planGlyphAssembly(assembly, 20, 950.0))
+        assertEquals(listOf(1, 2, 2, 2, 3, 2, 2, 2, 4), plan.parts.map { it.glyphId })
+        assertTrue(plan.origins.last() + right.fullAdvance >= 950.0)
+        for (i in 0 until plan.parts.lastIndex) {
+            val overlap = plan.parts[i].fullAdvance - (plan.origins[i + 1] - plan.origins[i])
+            assertTrue(overlap >= 20.0 && overlap <= minOf(plan.parts[i].endConnectorLength, plan.parts[i + 1].startConnectorLength))
+        }
+        assertNull(planGlyphAssembly(assembly.copy(parts = listOf(left, extender, right.copy(startConnectorLength = 0))), 20, 950.0))
+        assertNull(planGlyphAssembly(assembly.copy(parts = emptyList()), 20, 1.0))
+        assertNull(planGlyphAssembly(assembly.copy(parts = List(4097) { left }), 20, 1.0))
+        assertNull(planGlyphAssembly(assembly, 20, -1.0))
+        assertNull(planGlyphAssembly(assembly, 20, 1e12))
+        assertNull(planGlyphAssembly(assembly.copy(parts = listOf(extender.copy(fullAdvance = 20))), 20, 1000.0))
+        assertNull(planGlyphAssembly(assembly.copy(parts = listOf(left.copy(fullAdvance = -1))), 20, 1.0))
+    }
+
+    @Test
+    fun horizontalVariantsUseChosenGlyphAdvanceInkAndAttachmentWithoutScaling() {
+        val font = OpenTypeMathFont(horizontalFixture(kern = true))
+        assertEquals(-20, font.mathKern(6, MathKernCorner.TOP_RIGHT, 0f))
+        val requested = mutableListOf<Pair<Int, Float>>()
+        val source = object : OpenTypeGlyphSource {
+            override val font = font
+            override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph {
+                requested += glyphId to fontSizePx
+                return OpenTypeGlyph(if (glyphId == 6) 90f else 130f, Rect(-5f, -20f, 95f, -10f)) { _, _, _ -> }
+            }
+            override fun close() = Unit
+        }
+        val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies(), source)
+        val small = requireNotNull(provider.stretchHorizontal(0x1d465, 100f, 80f))
+        assertEquals(90f, small.advancePx)
+        assertEquals(Rect(-5f, -20f, 95f, -10f), small.inkBounds)
+        assertEquals(5f, small.origin.x)
+        assertEquals(20f, small.origin.y)
+        assertEquals(100f, small.widthPx)
+        assertEquals(10f, small.heightPx)
+        assertEquals(52f, small.topAccentAttachmentPx)
+        val larger = requireNotNull(provider.stretchHorizontal(0x1d465, 100f, 81f))
+        assertEquals(130f, larger.advancePx)
+        assertEquals(65f, larger.topAccentAttachmentPx)
+        assertEquals(listOf(6 to 100f, 7 to 100f), requested)
+        assertNull(provider.stretchHorizontal('z'.code, 100f, 80f))
+        assertNull(provider.stretchHorizontal('A'.code, 100f, 80f))
+        assertNull(provider.stretchHorizontal(0xd800, 100f, 80f))
+        assertNull(provider.stretchHorizontal(0x1d465, Float.NaN, 80f))
+        assertNull(provider.stretchHorizontal(0x1d465, 100f, Float.POSITIVE_INFINITY))
+        assertEquals(2, requested.size)
+    }
+
+    @Test
+    fun horizontalAssemblyResolvesEachPartOnceAndRejectsUnavailableOrInvalidGlyphs() {
+        val font = OpenTypeMathFont(horizontalFixture())
+        val requested = mutableListOf<Int>()
+        var missing: Int? = null
+        var badBounds = false
+        val source = object : OpenTypeGlyphSource {
+            override val font = font
+            override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? {
+                requested += glyphId
+                if (glyphId == missing) return null
+                return OpenTypeGlyph(70f, if (badBounds) Rect.Zero else Rect(0f, 5f, 70f, 15f)) { _, _, _ -> }
+            }
+            override fun close() = Unit
+        }
+        val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies(), source)
+        val assembly = requireNotNull(provider.stretchHorizontal(0x1d465, 100f, 200f))
+        assertEquals(listOf(8, 9), requested)
+        assertEquals(200f, assembly.advancePx, 0.001f)
+        assertEquals(assembly.advancePx / 2f, assembly.topAccentAttachmentPx)
+        assertEquals(-5f, assembly.origin.y)
+        assertEquals(10f, assembly.heightPx)
+        assertEquals(assembly.advancePx, assembly.inkBounds.right, 0.001f)
+        missing = 9
+        assertNull(provider.stretchHorizontal(0x1d465, 100f, 200f))
+        missing = null
+        badBounds = true
+        assertNull(provider.stretchHorizontal(0x1d465, 100f, 200f))
+        assertNull(provider.stretchHorizontal(0x1d465, 100f, Float.MAX_VALUE))
     }
 
     @Test
@@ -186,6 +319,10 @@ class OpenTypeMathFontTest {
         val font = OpenTypeMathFont(fixture())
         val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies())
         assertNull(provider.stretchVertical(0x1d465, 20f, 100f))
+        assertNull(provider.prepareSingleGlyph(unicode(0x1d465), MathFontRole.MATH_ITALIC, 20f, null, null))
+        val horizontal = OpenTypeMathFont(horizontalFixture()).provider(FontFamily.Serif, systemLatexFontFamilies())
+        assertNull(horizontal.stretchHorizontal(0x1d465, 20f, 10f))
+        assertNull(horizontal.stretchHorizontal(0x1d465, 20f, 100f))
     }
 
     @Test
@@ -213,14 +350,14 @@ class OpenTypeMathFontTest {
 }
 
 /** 手工构造只含表元数据的小 SFNT，不含下载字体、轮廓或第三方字体资源。 */
-private fun fixture(format4: Boolean = false): ByteArray {
+private fun fixture(format4: Boolean = false, kern: Boolean = false): ByteArray {
     val head = ByteArray(54).also {
         it.put32(0, 0x10000)
         it.put32(12, 0x5f0f3cf5)
         it.put16(18, 1000)
     }
     val maxp = ByteArray(6).also { it.put32(0, 0x5000); it.put16(4, 16) }
-    val math = ByteArray(332).also {
+    val math = ByteArray(if (kern) 390 else 332).also {
         it.put16(0, 1)
         it.put16(4, 10)
         it.put16(6, 224)
@@ -233,6 +370,20 @@ private fun fixture(format4: Boolean = false): ByteArray {
         it.put16(222, 60)
         it.put16(224, 8)
         it.put16(226, 24)
+        if (kern) {
+            it.put16(230, 332 - 224)
+            it.put16(332, 12) // MathKern coverage
+            it.put16(334, 1)
+            listOf(18, 40, 46, 52).forEachIndexed { corner, offset -> it.put16(336 + corner * 2, offset) }
+            it.put16(344, 1)
+            it.put16(346, 1)
+            it.put16(348, 6)
+            it.put16(350, 2) // two heights, three values
+            listOf(-100, 200, -80, -20, 50).forEachIndexed { index, value -> it.put16(352 + index * 4, value) }
+            it.put16(374, 15) // TL constant
+            it.put16(380, -100) // BR constant
+            it.put16(386, 86) // BL constant
+        }
         // Italic correction: format 1 Coverage, glyph 6 -> 40.
         it.put16(232, 8)
         it.put16(234, 1)
@@ -293,6 +444,15 @@ private fun fixture(format4: Boolean = false): ByteArray {
             offset += (data.size + 3) / 4 * 4
         }
     }
+}
+
+/** 复用同一纯元数据 construction，改为水平 Coverage，不引入字体文件。 */
+private fun horizontalFixture(kern: Boolean = false): ByteArray = fixture(kern = kern).also {
+    val math = tableOffset(it, 3)
+    it.put16(math + 278, 0)
+    it.put16(math + 280, 12)
+    it.put16(math + 282, 0)
+    it.put16(math + 284, 1)
 }
 
 private fun cmapFixture(format4: Boolean): ByteArray {

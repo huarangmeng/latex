@@ -24,6 +24,7 @@
 package com.hrm.latex.renderer.layout
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.hrm.latex.renderer.font.MathSingleGlyph
 
 /**
  * 节点布局结果
@@ -45,6 +46,7 @@ class NodeLayout internal constructor(
     val baseline: Float,
     val italicCorrection: Float = 0f,
     internal val topAccentAttachment: Float?,
+    internal val singleGlyph: MathSingleGlyph? = null,
     val draw: DrawScope.(x: Float, y: Float) -> Unit
 ) {
     // 保留已发布构造器及其默认参数桥；内部附着点不改变旧客户端的链接签名。
@@ -54,7 +56,7 @@ class NodeLayout internal constructor(
         baseline: Float,
         italicCorrection: Float = 0f,
         draw: DrawScope.(x: Float, y: Float) -> Unit
-    ) : this(width, height, baseline, italicCorrection, null, draw)
+    ) : this(width, height, baseline, italicCorrection, null, null, draw)
 
     companion object {
         internal val EMPTY: NodeLayout

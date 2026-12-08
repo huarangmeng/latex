@@ -46,7 +46,7 @@ internal class TextAccentMeasurer : NodeMeasurer {
         val baseBounds = bytes?.let { measureGlyphBounds(if (smallCap) text.uppercase() else text, em, it) }
         val nested = hasAccent(node.content)
         val baseAscent = if (nested) base.baseline else baseBounds?.ascentPx ?: base.baseline
-        val baseDepth = if (nested) base.height - base.baseline else baseBounds?.descentPx ?: 0f
+        val baseDepth = if (nested) base.height - base.baseline else baseBounds?.descentPx ?: (base.height - base.baseline)
         val xHeight = context.mathFontProvider?.xHeight(em) ?: em * 0.431f
         val under = node.accent == Kind.CEDILLA || node.accent == Kind.DOT_BELOW || node.accent == Kind.BAR_BELOW
         val gap = if (node.accent == Kind.CEDILLA) 0f else xHeight / 4f

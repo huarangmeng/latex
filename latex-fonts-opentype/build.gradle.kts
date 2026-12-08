@@ -70,7 +70,7 @@ mavenPublishing {
 
     pom {
         name.set("OpenType MATH metrics for the Kotlin Multiplatform LaTeX renderer")
-        description.set("Optional bounded OpenType MATH metrics, math alphabet mapping and platform-backed vertical glyph assembly; no bundled fonts or custom outline parser.")
+        description.set("Optional bounded OpenType MATH metrics, math alphabet mapping and platform-backed vertical/horizontal glyph assembly; no bundled fonts or custom outline parser.")
         inceptionYear.set("2026")
         url.set("https://github.com/huarangmeng/latex")
         licenses {

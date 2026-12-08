@@ -247,7 +247,8 @@ internal class TextContentMeasurer : NodeMeasurer {
                     measurer,
                     density,
                     MathFontRole.MATH_ITALIC,
-                    provider?.fontBytes(MathFontRole.MATH_ITALIC) ?: families.mathBytes
+                    provider?.fontBytes(MathFontRole.MATH_ITALIC) ?: families.mathBytes,
+                    prepareSingleGlyph = codePointEnd(text, 0) == text.length
                 )
             } else {
                 layouts += measureAnnotatedText(
@@ -256,7 +257,8 @@ internal class TextContentMeasurer : NodeMeasurer {
                     measurer,
                     density,
                     families.mainBytes,
-                    fontRole = MathFontRole.ROMAN
+                    fontRole = MathFontRole.ROMAN,
+                    prepareSingleGlyph = codePointEnd(text, 0) == text.length
                 )
             }
             start = end
@@ -270,7 +272,8 @@ internal class TextContentMeasurer : NodeMeasurer {
         measurer: TextMeasurer,
         density: Density,
         role: MathFontRole,
-        fontBytes: ByteArray?
+        fontBytes: ByteArray?,
+        prepareSingleGlyph: Boolean = true,
     ): NodeLayout {
         if (text.isEmpty()) return NodeLayout.EMPTY
         val provider = context.mathFontProvider
@@ -284,7 +287,8 @@ internal class TextContentMeasurer : NodeMeasurer {
             ) else context,
             measurer, density, fontBytes,
             if (role == MathFontRole.MATH_ITALIC) provider?.italicCorrection(displayText, fontSizePx) ?: 0f else 0f,
-            fontRole = role
+            fontRole = role,
+            prepareSingleGlyph = prepareSingleGlyph && codePointEnd(text, 0) == text.length
         )
         if (provider == null || provider.usesKaTeXSizeFonts) {
             val displayText = provider?.transformText(text, role, context.fontWeight, context.fontStyle) ?: text
@@ -337,11 +341,31 @@ internal class TextContentMeasurer : NodeMeasurer {
         density: Density,
         fontBytes: ByteArray? = null,
         italicCorrection: Float = 0f,
-        fontRole: MathFontRole? = null
+        fontRole: MathFontRole? = null,
+        prepareSingleGlyph: Boolean = true,
     ): NodeLayout {
+        val fontSizePx = with(density) { context.fontSize.toPx() }
+        val provider = context.mathFontProvider
+        if (prepareSingleGlyph && !context.inTextMode && fontRole != null && provider != null &&
+            context.fontFamily == provider.fontFamilyFor(fontRole) &&
+            text.isNotEmpty() && codePointEnd(text, 0) == text.length
+        ) {
+            provider.prepareSingleGlyph(text, fontRole, fontSizePx, context.fontWeight, context.fontStyle)?.let { glyph ->
+                val bounds = glyph.inkBoundsPx
+                val originX = -minOf(0f, bounds.left)
+                val baseline = -minOf(0f, bounds.top)
+                return NodeLayout(
+                    width = originX + maxOf(glyph.advancePx + glyph.italicCorrectionPx, bounds.right),
+                    height = baseline + maxOf(0f, bounds.bottom),
+                    baseline = baseline,
+                    italicCorrection = glyph.italicCorrectionPx,
+                    topAccentAttachment = originX + glyph.topAccentAttachmentPx,
+                    singleGlyph = glyph,
+                ) { x, y -> glyph.draw(this, context.color, x + originX, y + baseline) }
+            }
+        }
         val result = measurer.measure(AnnotatedString(text), context.textStyle())
         val baseWidth = result.size.width.toFloat()
-        val fontSizePx = with(density) { context.fontSize.toPx() }
         val precise = fontBytes?.let {
             InkBoundsEstimator.measurePrecise(
                 text = text,
@@ -354,7 +378,6 @@ internal class TextContentMeasurer : NodeMeasurer {
         val topOffset = precise?.inkTopOffset ?: 0f
         val height = precise?.inkHeight ?: result.size.height.toFloat()
         val baseline = precise?.inkBaseline ?: result.firstBaseline
-        val provider = context.mathFontProvider
         val topAccentAttachment = if (provider != null && !provider.usesKaTeXSizeFonts && fontRole != null &&
             (fontRole == MathFontRole.ROMAN || fontRole == MathFontRole.MATH_ITALIC) &&
             context.fontFamily == provider.fontFamilyFor(fontRole) &&

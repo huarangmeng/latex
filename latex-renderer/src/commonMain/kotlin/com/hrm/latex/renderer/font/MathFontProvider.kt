@@ -39,8 +39,23 @@ interface MathFontProvider {
         fontStyle: FontStyle?
     ): String = text
 
+    /**
+     * 准备一个已转换的数学 Unicode scalar；仅确认实际同字体单 glyph 时返回结果。
+     * 普通文本、多码点、fallback 或未支持的合成样式应返回 null，保留 Compose 路径。
+     */
+    fun prepareSingleGlyph(
+        text: String,
+        role: MathFontRole,
+        fontSizePx: Float,
+        fontWeight: FontWeight?,
+        fontStyle: FontStyle?,
+    ): MathSingleGlyph? = null
+
     /** 返回已准备的真实纵向变体／拼装；无字形绘制后端或无对应字形时使用既有回退。 */
     fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? = null
+
+    /** 真实横向变体／拼装及其 advance、墨迹与附着点；不支持时保留既有自绘回退。 */
+    fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout? = null
 
     /** 展示模式大算子最小高度；仅在已提供字形变体后端时使用。 */
     fun displayOperatorMinHeight(fontSizePx: Float): Float = fontSizePx

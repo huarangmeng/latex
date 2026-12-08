@@ -1450,6 +1450,10 @@ val basicLatexPreviewGroups = listOf(
                     )
                 }
             ),
+            PreviewItem(
+                "7", "Missing-glyph fallback (host fonts)",
+                """中文\quad x中g\quad\frac{中文}{x中g}\quad\text{\d{中}}"""
+            ),
         )
     ),
     PreviewGroup(

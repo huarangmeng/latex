@@ -49,7 +49,7 @@ internal fun OpenTypeMathFont.stretchVerticalGlyph(
         )
     }
     val assembly = construction.assembly ?: return null
-    val plan = planVerticalGlyphAssembly(assembly, minConnectorOverlap, minimumHeightPx / scale) ?: return null
+    val plan = planGlyphAssembly(assembly, minConnectorOverlap, minimumHeightPx / scale) ?: return null
     val cache = mutableMapOf<Int, OpenTypeGlyph>()
     val resolved = plan.parts.map { part ->
         cache.getOrPut(part.glyphId) { glyphs.glyph(part.glyphId, fontSizePx) ?: return null }
@@ -57,79 +57,6 @@ internal fun OpenTypeMathFont.stretchVerticalGlyph(
     return verticalGlyphLayout(
         resolved, plan.origins, scale, axisHeightPx, (assembly.italicCorrection * scale).toFloat(),
     )
-}
-
-/** parts 保持 MATH 的自底至顶顺序；origins 为同一水平原点下、向上的设计单位基线。 */
-internal class OpenTypeVerticalAssemblyPlan(
-    val parts: List<OpenTypeMathGlyphPart>,
-    val origins: DoubleArray,
-)
-
-/** 仅规划设计单位，不解析轮廓、不缩放字形；非法连接或资源预算不足时使用调用方回退。 */
-internal fun planVerticalGlyphAssembly(
-    assembly: OpenTypeMathGlyphAssembly,
-    minConnectorOverlap: Int,
-    minimumHeight: Double,
-): OpenTypeVerticalAssemblyPlan? {
-    val parts = assembly.parts
-    if (!minimumHeight.isFinite() || minimumHeight < 0.0 || minConnectorOverlap < 0 ||
-        parts.isEmpty() || parts.size > MAX_ASSEMBLY_PARTS || parts.any {
-            it.fullAdvance < 0 || it.startConnectorLength < 0 || it.endConnectorLength < 0
-        }
-    ) return null
-    val extenderCount = parts.count { it.isExtender }
-    val fixedCount = parts.size - extenderCount
-    val growthPerRepeat = parts.filter { it.isExtender }.sumOf { it.fullAdvance.toDouble() - minConnectorOverlap }
-    var budget = ASSEMBLY_PART_BUDGET
-    for (repeats in 0..MAX_EXTENDER_REPEATS) {
-        val count = fixedCount + extenderCount * repeats
-        if (count > MAX_ASSEMBLY_PARTS || parts.size + count > budget) return null
-        budget -= parts.size + count
-        if (count == 0) continue
-        val expanded = ArrayList<OpenTypeMathGlyphPart>(count)
-        for (part in parts) repeat(if (part.isExtender) repeats else 1) { expanded.add(part) }
-        val maxOverlaps = IntArray(count - 1)
-        val fullAdvance = expanded.sumOf { it.fullAdvance.toDouble() }
-        var minimumAdvance = fullAdvance
-        val maximumAdvance = fullAdvance - minConnectorOverlap.toDouble() * (count - 1)
-        var valid = true
-        for (index in maxOverlaps.indices) {
-            val lower = expanded[index]
-            val upper = expanded[index + 1]
-            // connector 可以超出自身 advance；限制实际重叠，避免相邻 part 倒退或反向覆盖。
-            val overlap = minOf(
-                lower.endConnectorLength, upper.startConnectorLength,
-                minOf(lower.fullAdvance, upper.fullAdvance)
-            )
-            if (overlap < minConnectorOverlap) {
-                valid = false
-                break
-            }
-            maxOverlaps[index] = overlap
-            minimumAdvance -= overlap
-        }
-        if (!valid) {
-            // repeat=0 的直接连接可能无效，而插入 extender 后的连接有效。
-            if (repeats == 0 && extenderCount > 0) continue
-            return null
-        }
-        if (maximumAdvance < minimumHeight) {
-            if (extenderCount == 0 || repeats > 0 && growthPerRepeat <= 0.0) return null
-            continue
-        }
-        val overlapRange = maximumAdvance - minimumAdvance
-        val compression = if (overlapRange == 0.0 || minimumHeight <= minimumAdvance) 1.0 else {
-            // 留出双精度舍入余量，避免均匀重叠后略低于目标高度。
-            ((maximumAdvance - minimumHeight) / overlapRange).coerceIn(0.0, 1.0) * (1.0 - 1e-12)
-        }
-        val origins = DoubleArray(count)
-        for (index in maxOverlaps.indices) {
-            val overlap = minConnectorOverlap + (maxOverlaps[index] - minConnectorOverlap) * compression
-            origins[index + 1] = origins[index] + expanded[index].fullAdvance - overlap
-        }
-        return OpenTypeVerticalAssemblyPlan(expanded, origins)
-    }
-    return null
 }
 
 private fun verticalGlyphLayout(
@@ -169,7 +96,3 @@ private fun verticalGlyphLayout(
         }
     }
 }
-
-private const val MAX_EXTENDER_REPEATS = 1024
-private const val MAX_ASSEMBLY_PARTS = 4096
-private const val ASSEMBLY_PART_BUDGET = 1_048_576

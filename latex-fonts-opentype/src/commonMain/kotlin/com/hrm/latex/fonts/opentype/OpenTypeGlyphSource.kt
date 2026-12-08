@@ -28,9 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.hrm.latex.renderer.font.MathSingleGlyph
 
 /**
- * 按 glyph ID 提供可在通用 Canvas 上绘制、导出的字形；不执行文本 shaping。
+ * 按 glyph ID 提供可在通用 Canvas 上绘制、导出的字形；单 scalar 准备可委托平台 shaping。
  *
  * 返回的 [OpenTypeGlyph] 由源持有绘制数据；源由所属组合使用，不应在关闭后绘制或并发调用 [glyph] 与 [close]。
  */
@@ -39,6 +40,9 @@ interface OpenTypeGlyphSource : AutoCloseable {
 
     /** 无可导出轮廓或源已关闭时返回 null，调用方保留既有字形回退。 */
     fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph?
+
+    /** 可选平台 shaping：只接受单 scalar、同字体单 glyph，且与返回的路径及 kern 同源。 */
+    fun prepareSingleGlyph(text: String, fontSizePx: Float): MathSingleGlyph? = null
 }
 
 /**

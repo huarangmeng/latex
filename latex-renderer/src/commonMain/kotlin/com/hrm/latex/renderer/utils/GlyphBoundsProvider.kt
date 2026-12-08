@@ -65,7 +65,8 @@ class GlyphBounds(
  * @param fontSizePx 字号大小，像素单位
  * @param fontBytes KaTeX TTF 字体文件的字节数据，使用期间须保持不变；原生字体按数组身份复用
  * @param fontWeightValue 字重值 (100-900)，默认 400 (Normal)
- * @return 精确的墨水边界，如果测量失败返回 null
+ * @return 精确的墨水边界；测量失败或 Skia 原字体含缺字 glyph 0 时返回 null，
+ *   调用方必须保留 Compose 实际 TextLayoutResult 的边界，不能用 .notdef 边界裁剪 fallback 字形。
  */
 expect fun measureGlyphBounds(
     text: String,
