@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
+import com.hrm.latex.renderer.font.MathHorizontalGlyphLayout
 import com.hrm.latex.renderer.font.MathKernCorner
 import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.font.RadicalDegreeMetrics
@@ -176,6 +177,8 @@ class OpenTypeMathFont(bytes: ByteArray) {
 
             override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =
                 font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, minimumHeightPx)
+            override fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout? =
+                font.stretchHorizontalGlyph(glyphs, codePoint, fontSizePx, minimumWidthPx)
             override fun displayOperatorMinHeight(fontSizePx: Float) = scale(constants.displayOperatorMinHeight, fontSizePx)
             override fun scriptScaleFactor(scriptLevel: Int): Float = when {
                 scriptLevel <= 0 -> 1f

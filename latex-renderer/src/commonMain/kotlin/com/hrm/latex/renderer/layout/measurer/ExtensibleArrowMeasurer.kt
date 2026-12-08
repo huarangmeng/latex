@@ -72,6 +72,32 @@ internal class ExtensibleArrowMeasurer : NodeMeasurer {
         )
         val padding = with(density) { MathConstants.EXTENSIBLE_ARROW_PADDING_DP.dp.toPx() }
         val fontSizePx = with(density) { context.fontSize.toPx() }
+        val codePoint = when (node.direction) {
+            Direction.RIGHT -> 0x2192
+            Direction.LEFT -> 0x2190
+            else -> null
+        }
+        val prepared = codePoint?.let {
+            context.mathFontProvider?.stretchHorizontal(it, fontSizePx, contentWidth)
+        }
+        if (prepared != null) {
+            // 标签以真实 advance 居中，左右悬伸另计；原始字体基线与箭头墨迹共用一次准备。
+            val labelWidth = max(aboveLayout.width, belowLayout?.width ?: 0f)
+            val left = minOf(-prepared.origin.x, (prepared.advancePx - labelWidth) / 2f)
+            val right = maxOf(prepared.widthPx - prepared.origin.x, (prepared.advancePx + labelWidth) / 2f)
+            val labelGap = fontSizePx * MathConstants.EXTENSIBLE_ARROW_TEXT_GAP
+            val arrowY = aboveLayout.height + labelGap
+            val top = minOf(0f, arrowY + prepared.origin.y)
+            val belowY = arrowY + prepared.heightPx + labelGap
+            val bottom = if (belowLayout != null) belowY + belowLayout.height else arrowY + prepared.heightPx
+            return NodeLayout(right - left + padding * 2f, bottom - top, arrowY + prepared.origin.y - top) { x, y ->
+                aboveLayout.draw(this, x + padding - left + (prepared.advancePx - aboveLayout.width) / 2f, y - top)
+                prepared.draw(this, context.color, x + padding - left - prepared.origin.x, y + arrowY - top)
+                belowLayout?.let {
+                    it.draw(this, x + padding - left + (prepared.advancePx - it.width) / 2f, y + belowY - top)
+                }
+            }
+        }
         val isHarpoonPair = node.direction == Direction.RIGHT_LEFT_HARPOONS ||
             node.direction == Direction.LEFT_RIGHT_HARPOONS
         val isArrowPair = node.direction == Direction.RIGHT_LEFT_ARROWS || node.direction == Direction.TO_FROM

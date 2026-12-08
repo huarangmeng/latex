@@ -54,6 +54,9 @@ interface MathFontProvider {
     /** 返回已准备的真实纵向变体／拼装；无字形绘制后端或无对应字形时使用既有回退。 */
     fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? = null
 
+    /** 真实横向变体／拼装及其 advance、墨迹与附着点；不支持时保留既有自绘回退。 */
+    fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout? = null
+
     /** 展示模式大算子最小高度；仅在已提供字形变体后端时使用。 */
     fun displayOperatorMinHeight(fontSizePx: Float): Float = fontSizePx
 
