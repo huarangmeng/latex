@@ -136,13 +136,14 @@ internal class BigOperatorMeasurer : NodeMeasurer {
             val baseFontWeightVal = opStyle.fontWeight?.weight ?: 400
 
             val baseInkBounds = if (baseFontBytes != null) {
+                // Native bounds may be unavailable because Compose selected a fallback face.
                 InkBoundsEstimator.measurePrecise(
                     text = renderSymbol,
                     fontSizePx = baseFontSizePx,
                     fontBytes = baseFontBytes,
                     baseline = baseOpResult.firstBaseline,
                     fontWeightValue = baseFontWeightVal
-                ) ?: InkBoundsEstimator.estimate(baseOpResult, baseFontCategory)
+                ) ?: InkBoundsEstimator.estimate(baseOpResult, InkFontCategory.TEXT)
             } else {
                 InkBoundsEstimator.estimate(baseOpResult, baseFontCategory)
             }
@@ -200,7 +201,7 @@ internal class BigOperatorMeasurer : NodeMeasurer {
                     fontBytes = baseFontBytes,
                     baseline = opResult.firstBaseline,
                     fontWeightValue = finalFontWeightVal
-                ) ?: InkBoundsEstimator.estimate(opResult, baseFontCategory)
+                ) ?: InkBoundsEstimator.estimate(opResult, InkFontCategory.TEXT)
             } else {
                 InkBoundsEstimator.estimate(opResult, baseFontCategory)
             }

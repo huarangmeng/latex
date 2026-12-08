@@ -291,6 +291,10 @@ commonMain.dependencies {
 支持不引入或 exclude 字体模块：资源不存在或加载失败时安全回退到系统字体，不会因此崩溃。
 一次失败后不再重试，直到进程重启。Web 应用需要确保首次请求字体时资源已可访问。
 
+KaTeX 不覆盖所有字符（例如中文）。Skia 平台遇到缺字时，墨迹测量会保留 Compose
+实际文本布局，不按原字体的 `.notdef` 方框裁剪。具体回退外观仍取决于宿主可用字体，
+库不会额外打包中文字体。
+
 显式设置 `LatexConfig.fontFamilies` 的优先级最高，且会跳过自动加载。
 例如 `LatexConfig(fontFamilies = systemLatexFontFamilies())` 始终使用系统字体；
 `systemLatexFontFamilies` 位于 `com.hrm.latex.renderer.model` 包中。

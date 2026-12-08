@@ -51,7 +51,8 @@ actual fun measureGlyphBounds(
         glyphTypefaceCache.withValue(fontBytes) { typeface ->
             Font(typeface, fontSizePx).use { font ->
                 val glyphIds = font.getStringGlyphs(text)
-                if (glyphIds.isEmpty()) return@use null
+                // glyph 0 is this face's .notdef, not the glyph Compose selects via fallback.
+                if (glyphIds.isEmpty() || glyphIds.any { it.toInt() == 0 }) return@use null
 
                 val glyphBoundsArray = font.getBounds(glyphIds)
                 if (glyphBoundsArray.isEmpty()) return@use null
