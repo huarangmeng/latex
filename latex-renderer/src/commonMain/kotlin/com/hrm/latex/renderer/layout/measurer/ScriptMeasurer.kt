@@ -25,6 +25,8 @@ package com.hrm.latex.renderer.layout.measurer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathKernCorner
+import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.toScriptStyle
@@ -206,7 +208,7 @@ internal class ScriptMeasurer : NodeMeasurer {
 
         val superLayout = if (isSuper) currentScriptLayout else otherScriptLayout
         val subLayout = if (isSuper) otherScriptLayout else currentScriptLayout
-        val characterBox = isCharacterBox(realBase)
+        val characterBox = realBaseLayout.singleGlyph != null || isCharacterBox(realBase)
         var superShift = if (characterBox) 0f else {
             realBaseLayout.baseline - (provider?.superscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
         }
@@ -250,19 +252,20 @@ internal class ScriptMeasurer : NodeMeasurer {
 
         val totalHeight = maxBottomRel - maxTopRel
         val baseline = -maxTopRel
-        val superX = realBaseLayout.width
-        val subX = (realBaseLayout.width - realBaseLayout.italicCorrection).coerceAtLeast(0f)
+        val superX = scriptX(realBaseLayout, superLayout, true, superShift)
+        val subX = scriptX(realBaseLayout, subLayout, false, subShift)
+        val left = minOf(0f, superX, subX)
         val scriptSpace = provider?.spaceAfterScript(fontSizePx) ?: fontSizePx * 0.05f
         val width = maxOf(
             realBaseLayout.width,
             superX + superLayout.width,
             subX + subLayout.width
-        ) + scriptSpace
+        ) - left + scriptSpace
 
         return NodeLayout(width, totalHeight, baseline) { x, y ->
-            realBaseLayout.draw(this, x, y + baseline - realBaseLayout.baseline)
-            superLayout.draw(this, x + superX, y + baseline + superRelY - superLayout.baseline)
-            subLayout.draw(this, x + subX, y + baseline + subRelY - subLayout.baseline)
+            realBaseLayout.draw(this, x - left, y + baseline - realBaseLayout.baseline)
+            superLayout.draw(this, x - left + superX, y + baseline + superRelY - superLayout.baseline)
+            subLayout.draw(this, x - left + subX, y + baseline + subRelY - subLayout.baseline)
         }
     }
 
@@ -281,7 +284,7 @@ internal class ScriptMeasurer : NodeMeasurer {
         val fontSizePx = with(density) { context.fontSize.toPx() }
         val scriptFontSizePx = with(density) { scriptStyle.fontSize.toPx() }
         val provider = context.mathFontProvider
-        val characterBox = isCharacterBox(baseNode)
+        val characterBox = baseLayout.singleGlyph != null || isCharacterBox(baseNode)
         val xHeight = provider?.xHeight(fontSizePx) ?: fontSizePx * 0.431f
         val scriptDepth = scriptLayout.height - scriptLayout.baseline
         val shift = if (isSuper) {
@@ -315,15 +318,27 @@ internal class ScriptMeasurer : NodeMeasurer {
 
         val totalHeight = maxBottomRel - maxTopRel
         val baseline = -maxTopRel
-        val scriptX = if (isSuper) baseLayout.width
-        else (baseLayout.width - baseLayout.italicCorrection).coerceAtLeast(0f)
+        val scriptX = scriptX(baseLayout, scriptLayout, isSuper, shift)
+        val left = minOf(0f, scriptX)
         val scriptSpace = provider?.spaceAfterScript(fontSizePx) ?: fontSizePx * 0.05f
-        val width = max(baseLayout.width, scriptX + scriptLayout.width) + scriptSpace
+        val width = max(baseLayout.width, scriptX + scriptLayout.width) - left + scriptSpace
 
         return NodeLayout(width, totalHeight, baseline) { x, y ->
-            baseLayout.draw(this, x, y + baseline - baseLayout.baseline)
-            scriptLayout.draw(this, x + scriptX, y + baseline + scriptRelY - scriptLayout.baseline)
+            baseLayout.draw(this, x - left, y + baseline - baseLayout.baseline)
+            scriptLayout.draw(this, x - left + scriptX, y + baseline + scriptRelY - scriptLayout.baseline)
         }
+    }
+
+    private fun scriptX(base: NodeLayout, script: NodeLayout, isSuper: Boolean, shift: Float): Float {
+        val baseGlyph = base.singleGlyph
+        val scriptGlyph = script.singleGlyph
+        if (baseGlyph == null || scriptGlyph == null) {
+            return if (isSuper) base.width else (base.width - base.italicCorrection).coerceAtLeast(0f)
+        }
+        val baseOrigin = -minOf(0f, baseGlyph.inkBoundsPx.left)
+        val scriptOrigin = -minOf(0f, scriptGlyph.inkBoundsPx.left)
+        return baseOrigin + baseGlyph.advancePx + (if (isSuper) baseGlyph.italicCorrectionPx else 0f) -
+            scriptOrigin + rightScriptKern(baseGlyph, scriptGlyph, isSuper, shift)
     }
 
     private fun isCharacterBox(node: LatexNode): Boolean = when (node) {
@@ -331,4 +346,17 @@ internal class ScriptMeasurer : NodeMeasurer {
         is LatexNode.Symbol -> true
         else -> false
     }
+}
+
+/** MATH MathKernInfo: evaluate two horizontal cuts AFTER final vertical placement. */
+internal fun rightScriptKern(base: MathSingleGlyph, script: MathSingleGlyph, isSuper: Boolean, shift: Float): Float {
+    val baseCorner = if (isSuper) MathKernCorner.TOP_RIGHT else MathKernCorner.BOTTOM_RIGHT
+    val scriptCorner = if (isSuper) MathKernCorner.BOTTOM_LEFT else MathKernCorner.TOP_LEFT
+    val baseHeight = if (isSuper) -base.inkBoundsPx.top else -base.inkBoundsPx.bottom
+    val scriptHeight = if (isSuper) -script.inkBoundsPx.bottom else -script.inkBoundsPx.top
+    val rise = if (isSuper) shift else -shift
+    return minOf(
+        base.mathKern(baseCorner, scriptHeight + rise) + script.mathKern(scriptCorner, scriptHeight),
+        base.mathKern(baseCorner, baseHeight) + script.mathKern(scriptCorner, baseHeight - rise),
+    )
 }

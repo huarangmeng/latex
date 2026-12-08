@@ -41,6 +41,7 @@ fun openTypeConfig(
 - `glyphId(codePoint)` 使用一个优先选中的 Unicode cmap：format 12 优先，否则 format 4。缺字返回 `.notdef` ID 0；非法 Unicode scalar 抛 `IllegalArgumentException`。不合并子表，不执行 shaping。
 - `constants[OpenTypeMathConstant.AXIS_HEIGHT]` 等返回标准 MathValueRecord 的**字体设计单位**。脚本缩放百分比、最小显示算子高度与根指数百分比作为独立属性提供。百分比不是 em 长度。
 - `italicCorrection(glyphId)` 在未覆盖时按标准返回 0；`topAccentAttachment(glyphId)` 在未覆盖时返回 null，provider 使用 advance / 2。
+- `mathKern(glyphId, corner, correctionHeight)` 查询四角 TR/TL/BR/BL 的分段值，输入高度和输出 kern 均为设计单位，基线上方为正。n 个高度对应 n+1 个值，等于分界高度进入后一段；缺表、缺字形或缺角返回 0，负值保留。查询不分配 glyph × height 矩阵。
 - `isExtendedShape(glyphId)` 查询 ExtendedShape Coverage。
 - `variants(glyphId, vertical = true)` 查询现成变体和可选 assembly 的 parts/connector/extender 元数据。所有长度为设计单位；这些 ID **不是 Unicode 码点**，不能转换为字符串冒充字形；实际绘制需要下述同字体字形源。
 
@@ -80,9 +81,20 @@ val config = remember(font, family, fallback, glyphs) {
 - 优先选择满足目标高度的最小纵向 variant；不足时按 MATH 的自底至顶顺序展开 assembly，保留共享横向原点，并在允许的 connector overlap 区间调整重叠。
 - extender 等量增加，重复最多 1024 次、布局最多 4096 个 part；目标无效、无法增长、连接不合法或任一 part 无可绘制路径时返回 null，整个字形沿用原回退，而不绘制半截拼装。
 - 核心自动／手动定界符和展示模式符号大算子通过 `MathFontProvider.stretchVertical` 使用同一次准备结果；大算子保留现有上下限布局，默认 KaTeX provider 不进入新路径。
-- JVM、Apple、JS、Wasm 的实现使用 Skia 的真实 glyph path，并以 `asComposePath()` 零拷贝包装，测量、绘制和矢量导出使用同一几何。绘制闭包强持有 Path，不提前关闭它；缓存淘汰不会使已准备布局失去轮廓，原生路径由平台托管对象回收。缓存只归本 source、上限 128 项。
+- JVM、Apple、JS、Wasm 的实现使用 Skia 的真实 glyph path，并以 `asComposePath()` 零拷贝包装，测量、绘制和矢量导出使用同一几何。绘制闭包强持有 Path，不提前关闭它；缓存淘汰不会使已准备布局失去轮廓，原生路径由平台托管对象回收。纵向 glyph 缓存只归本 source、上限 128 项（单 scalar 准备另有独立 128 项缓存）。
 - **Android 默认返回 null，仍使用原有定界符／算子回退。** API 31 的原生 `drawGlyphs` 不能直接维持本项目现有 SVG Canvas 的矢量导出契约；不把屏幕绘制支持冒充导出支持，也不增加轮廓解析引擎绕过。
-- `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source，关闭后不得继续向它请求字形。此接口不执行 shaping、MathKern、可变字体修正，源码接线和平台实测是不同的支持层级。
+- `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source，关闭后不得继续向它请求字形。源码接线和平台实测是不同的支持层级。
+
+## 右侧上下标 MathKern
+
+提供字形源后，`MathFontProvider.prepareSingleGlyph` 可选能力将单个数学 scalar 交给平台 `TextLine` 准备。只有确认 **单 glyph、同一 Typeface、零 glyph 定位偏移**且有轮廓时，返回 `MathSingleGlyph`，以该 glyph 的真实 path 同时测量和绘制，并从同一字体/glyph 查询 MathKern。不是从 AST 或 cmap 推测 Compose 已绘制的字形。旧 provider 和只支持 `glyph()` 的 source 默认返回 null；不要求 renderer 依赖可选模块。
+
+- 只接入右侧单上标、单下标、两种输入顺序的双脚本及其局部嵌套；单叶分组与样式保留准备元数据，复合盒不冒充单 glyph。
+- 先确定最终上下标垂直位置（含双脚本最小间隙调整），再分别在“上标底部/基底顶部”或“下标顶部/基底底部”取两个水平截面。每一截面按各自基线和字号查询 base TR + script BL（上标）或 base BR + script TL（下标），取两和最小值。
+- 默认横向位置使用真实 advance，上标再加基底 italic correction；kern 允许为负，不钳制到零。左外伸统一平移并纳入布局边界，测量、PNG 与 SVG 复用相同准备结果。
+- 每个准备字形自身处理设计单位到像素的转换，允许上下标不同字号/字体。任一侧身份未知或为复杂盒时保留原位置和零 kern；`notdef` 不作为缺字形替身。
+- 普通 `\text` / 命名运算符、多码点文本、不支持的合成粗斜体、缺字/fallback、带定位偏移的 run、无路径及 Android 均沿用 Compose/既有回退。不会为启用 MathKern 拆开复杂文本；不实现 `ssty`、`dtls`、`flac` 或自建 shaping 引擎。
+- Skia source 的准备结果缓存最多 128 项，持有自己的 path。缓存淘汰不影响已有布局重绘；已关闭 source 不能再准备新字形。
 
 ## 解析边界
 
@@ -100,7 +112,7 @@ val config = remember(font, family, fallback, glyphs) {
 ## 明确不包含
 
 - 自有 CFF/CFF2/glyf 轮廓解析器、横向 assembly、根号横线连接排版及完整 OpenType shaping。纵向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
-- MathKern 排版（仅检查已引用结构）、GSUB/GPOS、`ssty` / `dtls` / `flac` shaping。
+- 左侧脚本、多 glyph/复杂盒 MathKern、完整数学 GSUB/GPOS 特性控制、`ssty` / `dtls` / `flac` shaping。单 scalar 准备仅使用平台 TextLine，不解析 shaping 表。
 - Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
 - 将所有 MATH 常量与全部命令接入字体专用布局；tensor、substack、部分箭头标签等仍可能使用原有显式缩小比例，不能把核心脚本路径接入泛化成所有命令均遵循 MATH。
 - 正文中西文间距、标点避头尾、两端对齐、独立 AST 或第二套正文渲染器；这些不属于数学字体模块。

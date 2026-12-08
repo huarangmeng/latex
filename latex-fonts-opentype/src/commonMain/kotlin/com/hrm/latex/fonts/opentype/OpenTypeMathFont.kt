@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
+import com.hrm.latex.renderer.font.MathKernCorner
+import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.font.RadicalDegreeMetrics
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -36,7 +38,7 @@ import com.hrm.latex.fonts.opentype.OpenTypeMathConstant.*
 /**
  * 独立 SFNT/OpenType MATH 度量资源；复制输入，拒绝缺失 MATH、损坏地址或超出资源上限的数据。
  *
- * 不加载或解析 CFF/glyf 轮廓，也不执行 shaping 或 MathKern；可选 [OpenTypeGlyphSource] 提供字形绘制。
+ * 不加载或解析 CFF/glyf 轮廓；可选 [OpenTypeGlyphSource] 提供真实字形绘制及单 glyph MathKern。
  * 调用方应自行将同一字体加载为 Compose [FontFamily]，并负责字体许可。
  */
 class OpenTypeMathFont(bytes: ByteArray) {
@@ -96,6 +98,13 @@ class OpenTypeMathFont(bytes: ByteArray) {
         return math.italicCorrection(glyphId)
     }
 
+    /** 设计单位；高度在 glyph 基线以上为正，等于分界高度时取后一段，缺角返回 0。 */
+    fun mathKern(glyphId: Int, corner: MathKernCorner, correctionHeight: Float): Int {
+        checkGlyph(glyphId)
+        require(correctionHeight.isFinite()) { "Expected a finite correction height" }
+        return math.mathKern(glyphId, corner, correctionHeight)
+    }
+
     /** 设计单位；缺少 attachment 时返回 null，排版方可采用 advance / 2。 */
     fun topAccentAttachment(glyphId: Int): Int? {
         checkGlyph(glyphId)
@@ -153,6 +162,17 @@ class OpenTypeMathFont(bytes: ByteArray) {
                     bold = (fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.SemiBold.weight,
                     italic = fontStyle != FontStyle.Normal,
                 ) else text
+
+            override fun prepareSingleGlyph(
+                text: String, role: MathFontRole, fontSizePx: Float,
+                fontWeight: FontWeight?, fontStyle: FontStyle?,
+            ): MathSingleGlyph? {
+                if (role != MathFontRole.ROMAN && role != MathFontRole.MATH_ITALIC ||
+                    (fontWeight != null && fontWeight != FontWeight.Normal) ||
+                    (fontStyle != null && fontStyle != FontStyle.Normal)
+                ) return null
+                return glyphs?.prepareSingleGlyph(text, fontSizePx)
+            }
 
             override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =
                 font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, minimumHeightPx)

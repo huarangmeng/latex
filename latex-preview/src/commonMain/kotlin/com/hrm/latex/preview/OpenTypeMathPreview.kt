@@ -58,6 +58,7 @@ fun OpenTypeMathPreview(
     }
     val examples = listOf(
         "数学字母与混合粗斜体" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x1}+\mathit{x1}""",
+        "Right-side MathKern (font-dependent)" to """V_A+V_A^z+V^z_A+z^A+V^{z_A}+\omega^f""",
         "分式与嵌套上下标" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+x^{y^z}+\sum_{i=1}^{n}a_i""",
         "根指数与无横线分式" to """\sqrt[123]{\frac{1}{x}}+\binom{n}{k}""",
         "极限与积分" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",

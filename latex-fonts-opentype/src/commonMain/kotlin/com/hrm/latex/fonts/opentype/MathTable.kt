@@ -22,12 +22,15 @@
 
 package com.hrm.latex.fonts.opentype
 
+import com.hrm.latex.renderer.font.MathKernCorner
+
 internal class MathTable(table: SfntReader, private val numGlyphs: Int, budget: FontReadBudget) {
     val minorVersion: Int
     val constants: OpenTypeMathConstants
     private val italics: GlyphValues?
     private val accents: GlyphValues?
     private val extendedShapes: GlyphCoverage?
+    private val kerns: MathKerns?
     private val variants: MathVariants
 
     init {
@@ -53,10 +56,14 @@ internal class MathTable(table: SfntReader, private val numGlyphs: Int, budget: 
         extendedShapes = glyphInfo.u16(4).takeIf { it != 0 }?.let {
             GlyphCoverage(glyphInfo.tail(it, 8, 4), numGlyphs, budget)
         }
-        glyphInfo.u16(6).takeIf { it != 0 }?.let { validateKern(glyphInfo.tail(it, 8, 4), budget) }
+        kerns = glyphInfo.u16(6).takeIf { it != 0 }?.let {
+            MathKerns(glyphInfo.tail(it, 8, 4), numGlyphs, budget)
+        }
         variants = MathVariants(table.tail(table.u16(8), 10, 10), numGlyphs, budget)
     }
 
+    fun mathKern(glyphId: Int, corner: MathKernCorner, height: Float): Int =
+        kerns?.value(glyphId, corner, height) ?: 0
     fun italicCorrection(glyphId: Int): Int = italics?.value(glyphId) ?: 0
     fun topAccentAttachment(glyphId: Int): Int? = accents?.value(glyphId)
     fun isExtendedShape(glyphId: Int): Boolean = (extendedShapes?.indexOf(glyphId) ?: -1) >= 0
@@ -75,33 +82,54 @@ internal class MathTable(table: SfntReader, private val numGlyphs: Int, budget: 
         return GlyphValues(coverage, IntArray(count) { mathValue(table, 4 + it * 4, recordsEnd) })
     }
 
-    /** 本版不执行 MathKern 排版，只校验已引用结构，防止损坏数据被当成成功解析。 */
-    private fun validateKern(table: SfntReader, budget: FontReadBudget) {
+}
+
+private class MathKerns(private val table: SfntReader, numGlyphs: Int, budget: FontReadBudget) {
+    private val coverage: GlyphCoverage
+    private val recordsEnd: Int
+
+    init {
         val count = table.array(4, table.u16(2).toLong(), 8)
         budget.consume(count)
-        val recordsEnd = 4 + count * 8
-        val coverage = GlyphCoverage(table.tail(table.u16(0), recordsEnd, 4), numGlyphs, budget)
+        recordsEnd = 4 + count * 8
+        coverage = GlyphCoverage(table.tail(table.u16(0), recordsEnd, 4), numGlyphs, budget)
         fontRequire(coverage.glyphCount == count, "MathKern coverage/count mismatch")
-        repeat(count) { index ->
-            repeat(4) { corner ->
-                val offset = table.u16(4 + index * 8 + corner * 2)
-                if (offset != 0) {
-                    val kern = table.tail(offset, recordsEnd, 2)
-                    val heightCount = kern.u16(0)
-                    val valueCount = kern.array(2, heightCount.toLong() * 2 + 1, 4)
-                    budget.consume(valueCount)
-                    val end = 2 + valueCount * 4
-                    var previousHeight = Int.MIN_VALUE
-                    repeat(valueCount) { valueIndex ->
-                        val value = mathValue(kern, 2 + valueIndex * 4, end)
-                        if (valueIndex < heightCount) {
-                            fontRequire(value > previousHeight, "unsorted MathKern correction heights")
-                            previousHeight = value
-                        }
+        val visited = mutableSetOf<Int>()
+        repeat(count * 4) { index ->
+            val offset = table.u16(4 + index * 2)
+            if (offset != 0 && visited.add(offset)) {
+                val kern = table.tail(offset, recordsEnd, 2)
+                val heightCount = kern.u16(0)
+                val valueCount = kern.array(2, heightCount.toLong() * 2 + 1, 4)
+                budget.consume(valueCount)
+                val end = 2 + valueCount * 4
+                var previousHeight = Int.MIN_VALUE
+                repeat(valueCount) { valueIndex ->
+                    val value = mathValue(kern, 2 + valueIndex * 4, end)
+                    if (valueIndex < heightCount) {
+                        fontRequire(value > previousHeight, "unsorted MathKern correction heights")
+                        previousHeight = value
                     }
                 }
             }
         }
+    }
+
+    fun value(glyphId: Int, corner: MathKernCorner, height: Float): Int {
+        val index = coverage.indexOf(glyphId)
+        if (index < 0) return 0
+        val offset = table.u16(4 + index * 8 + corner.ordinal * 2)
+        if (offset == 0) return 0
+        val kern = table.tail(offset, recordsEnd, 2)
+        val count = kern.u16(0)
+        var low = 0
+        var high = count
+        // Upper bound: equality selects the range AFTER the correction height.
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (height < kern.i16(2 + mid * 4)) high = mid else low = mid + 1
+        }
+        return kern.i16(2 + (count + low) * 4)
     }
 }
 

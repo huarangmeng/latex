@@ -22,6 +22,7 @@
 
 package com.hrm.latex.renderer.font
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 
@@ -38,6 +39,38 @@ class MathGlyphLayout(
         require(heightPx.isFinite() && heightPx >= 0f)
         require(baselineFromTopPx >= 0f && baselineFromTopPx.isFinite() && italicCorrectionPx.isFinite())
     }
+
+    fun draw(scope: DrawScope, color: Color, x: Float, y: Float) {
+        draw.invoke(scope, color, x, y)
+    }
+}
+
+/** OpenType MathKern 的四角顺序；高度在各自字形基线以上为正。 */
+enum class MathKernCorner { TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT }
+
+/**
+ * 已确认字体身份的单个数学字形；度量、kern 和绘制必须属于同一份准备结果。
+ * [inkBoundsPx] 及 [draw] 均以基线原点为零（y 向下）；kern 的高度与返回值均为像素。
+ * 不用文本或 cmap 推测 Compose 的实际 glyph；无法准备时 provider 必须返回 null。
+ */
+class MathSingleGlyph(
+    val advancePx: Float,
+    val inkBoundsPx: Rect,
+    val italicCorrectionPx: Float,
+    val topAccentAttachmentPx: Float,
+    private val kern: (MathKernCorner, Float) -> Float,
+    private val draw: DrawScope.(color: Color, x: Float, y: Float) -> Unit,
+) {
+    init {
+        require(advancePx.isFinite() && advancePx >= 0f)
+        require(inkBoundsPx.left.isFinite() && inkBoundsPx.top.isFinite() &&
+            inkBoundsPx.right.isFinite() && inkBoundsPx.bottom.isFinite() &&
+            inkBoundsPx.width >= 0f && inkBoundsPx.height >= 0f)
+        require(italicCorrectionPx.isFinite() && topAccentAttachmentPx.isFinite())
+    }
+
+    fun mathKern(corner: MathKernCorner, heightPx: Float): Float =
+        if (heightPx.isFinite()) kern(corner, heightPx).takeIf { it.isFinite() } ?: 0f else 0f
 
     fun draw(scope: DrawScope, color: Color, x: Float, y: Float) {
         draw.invoke(scope, color, x, y)
