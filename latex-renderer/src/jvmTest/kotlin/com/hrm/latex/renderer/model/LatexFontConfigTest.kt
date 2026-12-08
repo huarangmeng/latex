@@ -36,6 +36,30 @@ class LatexFontConfigTest {
     private val formula = "\\text{WWWWiiii}"
 
     @Test
+    fun publishedConstructorAndCopyDescriptorsStillLink() {
+        val parameters = arrayOf(
+            Long::class.javaPrimitiveType!!, LatexTheme::class.java, LineBreakingConfig::class.java,
+            HighlightConfig::class.java, Boolean::class.javaPrimitiveType!!, Function3::class.java,
+            Function1::class.java, Boolean::class.javaPrimitiveType!!, LatexFontFamilies::class.java, Map::class.java
+        )
+        val marker = Class.forName("kotlin.jvm.internal.DefaultConstructorMarker")
+        LatexConfig::class.java.getConstructor(*parameters, marker)
+        val constructor = LatexConfig::class.java.getConstructor(*parameters, Int::class.javaPrimitiveType, marker)
+        val defaults = constructor.newInstance(0L, null, null, null, false, null, null, false, null, null, 1023, null) as LatexConfig
+        assertEquals(LatexConfig(), defaults)
+
+        val provider = MathFontProviderFactory.create(serif)
+        val original = LatexConfig(fontSize = 32.sp, fontFamilies = serif, mathFontProvider = provider)
+        LatexConfig::class.java.getMethod("copy-6Vu8dJo", *parameters)
+        val copy = LatexConfig::class.java.getMethod(
+            "copy-6Vu8dJo\$default", LatexConfig::class.java, *parameters, Int::class.javaPrimitiveType, Any::class.java
+        )
+        val copied = copy.invoke(null, original, 0L, null, null, null, false, null, null, false, null, null, 1023, null) as LatexConfig
+        assertEquals(original, copied)
+        assertSame(provider, copied.mathFontProvider)
+    }
+
+    @Test
     fun configuredFontsOverrideFallbackAndItsCachedProvider() {
         val context = LatexConfig(fontFamilies = monospace).toContext(
             isDark = false,

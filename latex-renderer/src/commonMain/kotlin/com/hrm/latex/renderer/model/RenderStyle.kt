@@ -238,7 +238,38 @@ data class LatexConfig(
     val images: Map<String, ImageBitmap> = emptyMap(),
     /** 显式数学度量与 [fontFamilies] 配套使用；null 保持 KaTeX 默认排版。切换字体时替换两者。 */
     val mathFontProvider: MathFontProvider? = null,
-)
+) {
+    // 已发布 Markdown 的字节码调用旧默认构造桥，添加 provider 不能移除该签名。
+    @Deprecated("Binary compatibility with configurations before mathFontProvider", level = DeprecationLevel.HIDDEN)
+    constructor(
+        fontSize: TextUnit = 20.sp,
+        theme: LatexTheme = LatexTheme.auto(),
+        lineBreaking: LineBreakingConfig = LineBreakingConfig(),
+        highlight: HighlightConfig = HighlightConfig(),
+        accessibilityEnabled: Boolean = false,
+        onNodeClick: ((Int, Int, String) -> Unit)? = null,
+        onHyperlinkClick: ((String) -> Unit)? = null,
+        enableLayoutCache: Boolean = false,
+        fontFamilies: LatexFontFamilies? = null,
+        images: Map<String, ImageBitmap> = emptyMap(),
+    ) : this(fontSize, theme, lineBreaking, highlight, accessibilityEnabled, onNodeClick,
+        onHyperlinkClick, enableLayoutCache, fontFamilies, images, mathFontProvider = null)
+
+    @Deprecated("Binary compatibility with configurations before mathFontProvider", level = DeprecationLevel.HIDDEN)
+    fun copy(
+        fontSize: TextUnit = this.fontSize,
+        theme: LatexTheme = this.theme,
+        lineBreaking: LineBreakingConfig = this.lineBreaking,
+        highlight: HighlightConfig = this.highlight,
+        accessibilityEnabled: Boolean = this.accessibilityEnabled,
+        onNodeClick: ((Int, Int, String) -> Unit)? = this.onNodeClick,
+        onHyperlinkClick: ((String) -> Unit)? = this.onHyperlinkClick,
+        enableLayoutCache: Boolean = this.enableLayoutCache,
+        fontFamilies: LatexFontFamilies? = this.fontFamilies,
+        images: Map<String, ImageBitmap> = this.images,
+    ): LatexConfig = copy(fontSize, theme, lineBreaking, highlight, accessibilityEnabled, onNodeClick,
+        onHyperlinkClick, enableLayoutCache, fontFamilies, images, mathFontProvider = mathFontProvider)
+}
 
 /**
  * line breaking configuration

@@ -210,7 +210,7 @@ jobs:
           import xml.etree.ElementTree as ET
           target = "${{ matrix.target }}"
           required = {
-              "latex-parser": (("NestingDepthTest", 8),),
+              "latex-parser": (("NestingDepthTest", 10),),
               "latex-renderer": (("LayoutIdentityTest", 2), ("FontResourceCacheTest", 3),
                                  ("VerticalDelimiterGeometryTest", 2), ("SvgCanvasTest", 1)),
               "latex-fonts-opentype": (("OpenTypeMathFontTest", 1),),
