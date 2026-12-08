@@ -86,10 +86,12 @@ val config = remember(font, family, fallback, glyphs) {
 
 ## 可选横向字形绘制
 
+此能力仍是未发布草稿，依赖 OpenType 基础能力（PR #77）及独立 `WIDETILDE` 语义／矢量回退（PR #79）；下述 API 不能视为已发布版本的可用接口。
+
 - 同一个 glyph source 也为 `MathFontProvider.stretchHorizontal(codePoint, fontSizePx, minimumWidthPx)` 准备横向字形；接口默认返回 null，不改变默认 KaTeX，也不改变已有 `MathGlyphLayout`、`NodeLayout`、`LatexConfig` 构造器。
 - 查询 `variants(gid, vertical = false)`，优先选择满足目标的最小 variant，否则用与纵向共用的有界长度规划器展开 assembly。横向 parts 保留从左到右的顺序与共用基线，只平移路径；不旋转纵向路径，也不将普通字形横向拉伸。
 - 返回 `MathHorizontalGlyphLayout`：advance、基线相对的有符号 inkBounds、归一化布局内的 origin、同一 variant 的 attachment 及绘制闭包。variant 使用实际字形 advance（与 MATH 变体的选择长度可不同），缺 attachment 时用 advance / 2；assembly 用完整拼装长度及其中点。布局框包含左右悬伸，测量与 PNG/SVG 绘制复用同一准备结果。
-- 首批接入 `\widehat`（U+0302，而非 ASCII `^`）、`\overbrace` / `\underbrace`（U+23DE / U+23DF）、`\xleftarrow` / `\xrightarrow`，以及简单左右 over/under arrow 装饰。上、下装饰按真实墨迹留间隙；宽重音使用基底与实际变体附着点，箭头标签在真实墨迹上下排列，保留字体基线。
+- 首批接入 `\widehat` / `\widetilde`（U+0302 / U+0303，而非 ASCII `^` / `~`）、`\overbrace` / `\underbrace`（U+23DE / U+23DF）、`\xleftarrow` / `\xrightarrow`；over/under arrow 装饰仍使用原路径。上、下装饰按真实墨迹留间隙；宽重音使用基底与实际变体附着点，箭头标签在真实墨迹上下排列，保留字体基线。
 - 现成变体可能是有限集合且没有 assembly，超过最大长度仍回退自绘。无横向 Coverage、无 source、缺少任一 part 路径、非法 connector 或预算超限均整体返回 null；不按字体名修补连接值，也不以缺字替代证明成功。复杂多层箭头、harpoon 等仍走原有路径。
 - Android 沿用既有回退；其他目标的源码接线不等于跨平台实际验收。真实 NCM/STIX 验收需记录 variant 切换、assembly extender 重复、无覆盖与坏连接回退，并比较默认路径修改前后的真实渲染；字体与临时证据留在仓外。
 

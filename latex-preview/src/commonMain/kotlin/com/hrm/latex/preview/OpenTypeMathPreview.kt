@@ -65,6 +65,7 @@ fun OpenTypeMathPreview(
         "模参数保留数学布局" to """x\pmod{x}+a\pod{\frac{b}{c}}""",
         "纵向变体与拼装" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)""",
         "Wide accents: variants and fallback" to """\widehat{x}+\widehat{xy}+\widehat{a+b+c+d+e}""",
+        "Wide tilde: finite variants and vector fallback" to """\widetilde{x}+\widetilde{xy}+\widetilde{xyz}+\widetilde{a+b+c+d+e}""",
         "Horizontal braces: variants and assembly" to """\overbrace{xy}^{n}+\underbrace{a+b+c+d+e+f}_{m}""",
         "Simple labelled arrows" to """A\xrightarrow[below]{long label}B\xleftarrow{back}C"""
     )

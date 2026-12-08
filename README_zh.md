@@ -301,7 +301,7 @@ commonMain.dependencies {
 
 字体和 provider 应成对配置，测量、绘制、编辑器及导出复用同一份 `LatexConfig`。Markdown 宿主可直接传递该配置，无需增加特定字体的 Markdown AST 或第二套正文引擎。
 
-本版接入核心脚本缩放、根指数位置、无横线分式／stack 度量，以及可选的纵向变体／assembly：Skia 目标使用真实 glyph 路径，定界符与展示模式大算子共用准备结果；非 KaTeX 重音使用实际字形的附着点和墨迹边界。可选横向变体／拼装支持 `\widehat`、上下大括号及简单左右重音／带标签箭头；无覆盖、有限变体不足、连接不合法或无字形源时仍使用既有自绘回退。Android 保留回退以维持屏幕与 SVG 绘制契约。根号连接、复杂箭头、MathKern／shaping 尚未接入。**这不是完整 OpenType 数学排版支持，编译、测试覆盖和真实字体验收需按平台分别确认。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
+本版接入核心脚本缩放、根指数位置、无横线分式／stack 度量，以及可选的纵向变体／assembly：Skia 目标使用真实 glyph 路径，定界符与展示模式大算子共用准备结果；非 KaTeX 重音使用实际字形的附着点和墨迹边界。可选横向变体／拼装支持 `\widehat`、`\widetilde`、上下大括号及简单左右带标签箭头；无覆盖、有限变体不足、连接不合法或无字形源时仍使用既有自绘回退。Android 保留回退以维持屏幕与 SVG 绘制契约。根号连接、复杂箭头、MathKern／shaping 尚未接入。**这不是完整 OpenType 数学排版支持，编译、测试覆盖和真实字体验收需按平台分别确认。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
 
 ### 主题配置
 

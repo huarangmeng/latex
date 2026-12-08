@@ -54,29 +54,34 @@ class HorizontalGlyphLayoutTest {
     )
 
     @Test
-    fun widehatUsesCombiningCodePointAndPreparedAttachmentWithNegativeBearing() {
-        val body = NodeLayout(80f, 20f, 15f, topAccentAttachment = 3f) { x, y -> bodyDraws += Offset(x, y) }
-        val node = LatexNode.Accent(LatexNode.Text("x"), LatexNode.Accent.AccentType.WIDEHAT)
-        val layout = AccentMeasurer().measure(node, context, measurer, density, { _, _ -> body }, { _, _ -> body })
-        assertEquals(listOf(0x0302), requests)
-        assertEquals(90f, layout.width)
-        draw(layout)
-        draw(layout)
-        assertEquals(1, requests.size, "Drawing must reuse the prepared result")
-        assertEquals(2, glyphDraws.size)
-        assertEquals(bodyDraws[0].x + 3f, glyphDraws[0].x + prepared.topAccentAttachmentPx)
-        assertEquals(0f, glyphDraws[0].y + prepared.inkBounds.top)
-        assertTrue(bodyDraws[0].y > prepared.heightPx)
-        assertEquals(bodyDraws[0].y + body.baseline, layout.baseline)
+    fun wideAccentsUseCombiningCodePointAndPreparedAttachmentWithNegativeBearing() {
+        for ((type, cp) in listOf(LatexNode.Accent.AccentType.WIDEHAT to 0x0302, LatexNode.Accent.AccentType.WIDETILDE to 0x0303)) {
+            for (skewMu in listOf(0f, -9f, 9f)) {
+                requests.clear()
+                glyphDraws.clear()
+                bodyDraws.clear()
+                val body = NodeLayout(80f, 20f, 15f, topAccentAttachment = 3f) { x, y -> bodyDraws += Offset(x, y) }
+                val node = LatexNode.Accent(LatexNode.Text("x"), type, skewMu = skewMu)
+                val layout = AccentMeasurer().measure(node, context, measurer, density, { _, _ -> body }, { _, _ -> body })
+                assertEquals(listOf(cp), requests)
+                if (skewMu == 0f) assertEquals(90f, layout.width)
+                draw(layout)
+                draw(layout)
+                assertEquals(1, requests.size, "Drawing must reuse the prepared result")
+                assertEquals(2, glyphDraws.size)
+                assertEquals(bodyDraws[0].x + 3f + 40f * skewMu / 18f, glyphDraws[0].x + prepared.topAccentAttachmentPx)
+                assertEquals(0f, glyphDraws[0].y + prepared.inkBounds.top)
+                assertTrue(bodyDraws[0].y > prepared.heightPx)
+                assertEquals(bodyDraws[0].y + body.baseline, layout.baseline)
+            }
+        }
     }
 
     @Test
-    fun bracesAndSimpleArrowAccentsUseActualInkOnBothSidesOfBody() {
+    fun bracesUseActualInkOnBothSidesOfBody() {
         for ((type, codePoint, below) in listOf(
             Triple(LatexNode.Accent.AccentType.OVERBRACE, 0x23de, false),
             Triple(LatexNode.Accent.AccentType.UNDERBRACE, 0x23df, true),
-            Triple(LatexNode.Accent.AccentType.OVERRIGHTARROW, 0x2192, false),
-            Triple(LatexNode.Accent.AccentType.UNDERLEFTARROW, 0x2190, true),
         )) {
             glyphDraws.clear()
             bodyDraws.clear()
@@ -129,7 +134,7 @@ class HorizontalGlyphLayoutTest {
         val explicitNull = object : MathFontProvider by fallback {
             override fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout? = null
         }
-        for (source in listOf("\\widehat{abc}", "\\overbrace{a+b}", "\\underbrace{x+y}", "\\xleftarrow[b]{a}", "\\xrightarrow{long}")) {
+        for (source in listOf("\\widehat{abc}", "\\widetilde{abc}", "\\widetilde{}", "\\skew{-9}{\\widetilde}{abc}", "\\overbrace{a+b}", "\\underbrace{x+y}", "\\xleftarrow[b]{a}", "\\xrightarrow{long}")) {
             val nodes = LatexParser().parse(source).children
             val default = measureGroup(nodes, context.copy(mathFontProvider = fallback), measurer, density)
             val disabled = measureGroup(nodes, context.copy(mathFontProvider = explicitNull), measurer, density)
@@ -138,7 +143,7 @@ class HorizontalGlyphLayoutTest {
             assertEquals(default.baseline, disabled.baseline)
             assertContentEquals(pixels(default), pixels(disabled))
         }
-        for (source in listOf("\\xrightleftharpoons{a}", "\\xleftrightarrow{a}", "\\xRightarrow{a}")) {
+        for (source in listOf("\\xrightleftharpoons{a}", "\\xleftrightarrow{a}", "\\xRightarrow{a}", "\\tilde{x}", "\\undertilde{abc}", "\\overrightarrow{ABC}", "\\underleftarrow{DEF}")) {
             measureGroup(LatexParser().parse(source).children, context, measurer, density)
         }
         assertTrue(requests.isEmpty())
