@@ -25,6 +25,7 @@
 ## 注意事项
 
 - Plain TeX 示例按功能融入现有分组：`1. Basic notation` 展示上下标别名与文本特殊字符，`4. Advanced formulas` 展示中缀方括号/花括号，`9. Accents and decorations` 展示长箭头拼接、重音偏移与文本重音，`18. Math styles and metrics` 展示积分尺寸与上下限，`Math atom classes` 展示数学符号及其间距。
+- `9. Accents and decorations` 的 48–50 号样例对比 `\tilde` 与 `\widetilde`，覆盖长底字、嵌套重音、上下标、分式及偏移；宽波浪使用与 PNG/SVG 共用的矢量回退路径。
 - 此模块仅用于开发测试，不会被包含在 `latex-sdk` 的发布版本中
 - 通过 `composeApp` 支持 Desktop、Android、iOS 和 Web（Wasm/JS）预览
 - 预览界面、分组、样例说明及操作提示统一使用英文，不使用 emoji；Web 首页不需要下载额外的中文或 emoji 字体，数学公式渲染时再加载 KaTeX 字体

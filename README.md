@@ -89,12 +89,14 @@ Plain TeX support includes `\surd`, `\smallint`, `\intop`, `\ointop`, `\ldotp`, 
 <details>
 <summary><b>Accents & Decorations (42+)</b> — accents, cancels, extensible arrows, stacking, bracket annotations</summary>
 
-- **Accents**: `\hat`, `\tilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
+- **Accents**: `\hat`, `\tilde`, `\widetilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
 - **Brace annotations**: `\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **Arrow decorations**: `\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **Cancel lines**: `\cancel`, `\bcancel` (reverse), `\xcancel` (cross)
 - **Extensible arrows and equals**: `\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **Stacking**: `\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` has its own `AccentType.WIDETILDE` semantics, distinct from fixed-size `\tilde`. Its default rendering uses the existing vector-decoration path: the wave follows the base width without stretching a font glyph or requiring a font-specific variant. Nested accents, scripts, fractions and `\skew` share this layout in Compose, PNG and SVG. MathML marks it as a stretchy accent, accessibility describes a “wide tilde”, and editor source writeback preserves the command. The new enum entry is appended, preserving existing accent ordinals; external exhaustive `when` expressions must handle it.
 </details>
 
 <details>

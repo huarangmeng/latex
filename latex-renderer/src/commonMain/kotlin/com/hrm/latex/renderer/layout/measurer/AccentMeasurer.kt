@@ -342,7 +342,8 @@ internal class AccentMeasurer : NodeMeasurer {
                         lineTo(width, tip)
                     }
                 }
-                AccentType.UNDER_TILDE -> {
+                // Font-independent wide waves; do not stretch an ordinary tilde glyph.
+                AccentType.WIDETILDE, AccentType.UNDER_TILDE -> {
                     moveTo(0f, ink / 2f)
                     cubicTo(width / 6f, 0f, width / 3f, 0f, width / 2f, ink / 2f)
                     cubicTo(width * 2f / 3f, ink, width * 5f / 6f, ink, width, ink / 2f)
@@ -354,9 +355,12 @@ internal class AccentMeasurer : NodeMeasurer {
         val extra = ink + gap + stroke
         val bodyTop = if (below) 0f else extra
         val accentTop = if (below) body.height + gap else 0f
-        return NodeLayout(width + stroke, body.height + extra, bodyTop + body.baseline) { x, y ->
-            body.draw(this, x + (width + stroke - body.width) / 2f, y + bodyTop)
-            withTransform({ translate(left = x + stroke / 2f, top = y + accentTop + stroke / 2f) }) {
+        val skew = if (type == AccentType.WIDETILDE) em * node.skewMu / 18f else 0f
+        val bodyX = max(0f, -skew) + (width + stroke - body.width) / 2f
+        val accentX = max(0f, skew) + stroke / 2f
+        return NodeLayout(width + stroke + kotlin.math.abs(skew), body.height + extra, bodyTop + body.baseline) { x, y ->
+            body.draw(this, x + bodyX, y + bodyTop)
+            withTransform({ translate(left = x + accentX, top = y + accentTop + stroke / 2f) }) {
                 drawPath(path, context.color, style = Stroke(stroke))
             }
         }
@@ -366,7 +370,8 @@ internal class AccentMeasurer : NodeMeasurer {
         val underDecorations = setOf(AccentType.UNDER_BOTH_ARROWS, AccentType.UNDER_GROUP,
             AccentType.UNDER_SEGMENT, AccentType.UNDER_TILDE)
         val stretchedDecorations = underDecorations + setOf(AccentType.OVER_RIGHT_DOUBLE,
-            AccentType.OVER_LEFT_HARPOON, AccentType.OVER_RIGHT_HARPOON, AccentType.OVER_GROUP, AccentType.OVER_SEGMENT)
+            AccentType.OVER_LEFT_HARPOON, AccentType.OVER_RIGHT_HARPOON, AccentType.OVER_GROUP, AccentType.OVER_SEGMENT,
+            AccentType.WIDETILDE)
     }
 
     /**

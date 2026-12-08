@@ -171,6 +171,7 @@ class AccessibilityVisitor : BaseLatexVisitor<String>() {
         val accent = when (node.accentType) {
             LatexNode.Accent.AccentType.HAT -> "hat"
             LatexNode.Accent.AccentType.TILDE -> "tilde"
+            LatexNode.Accent.AccentType.WIDETILDE -> "wide tilde"
             LatexNode.Accent.AccentType.BAR -> "bar"
             LatexNode.Accent.AccentType.DOT -> "dot"
             LatexNode.Accent.AccentType.DDOT -> "double dot"

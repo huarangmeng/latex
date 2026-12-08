@@ -22,7 +22,10 @@
 
 package com.hrm.latex.renderer.editor
 
+import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.parser.util.LatexPrinter
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -30,6 +33,27 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EditorStateTest {
+
+    @Test
+    fun wideTildeSurvivesSourceWritebackAndEditing() {
+        val source = """\widetilde{\tilde{x}+\frac{a}{b}}_i^2"""
+        val state = EditorState(source)
+        val before = LatexPrinter().print(state.document)
+        // The editor writes LaTeX source; LatexPrinter prints an AST, not parseable LaTeX.
+        val restored = EditorState(state.text)
+        assertEquals(source, restored.text)
+        assertEquals(before, LatexPrinter().print(restored.document))
+        state.moveCursorTo(source.indexOf('x') + 1)
+        state.insert("y")
+        assertEquals(source.replace("{x}", "{xy}"), state.text)
+        assertTrue(LatexPrinter().print(state.document).contains("Accent(WIDETILDE,"))
+        state.backspace()
+        assertEquals(source, state.text)
+        assertEquals(before, LatexPrinter().print(state.document))
+        state.updateText("""\widetilde{AB}""")
+        assertEquals(LatexNode.Accent.AccentType.WIDETILDE,
+            assertIs<LatexNode.Accent>(state.document.children.single()).accentType)
+    }
 
     // ========== 初始化 ==========
 
