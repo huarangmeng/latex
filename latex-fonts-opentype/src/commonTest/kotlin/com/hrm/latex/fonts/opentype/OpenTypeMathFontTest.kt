@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.MathKernCorner
 import com.hrm.latex.renderer.model.systemLatexFontFamilies
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +60,49 @@ class OpenTypeMathFontTest {
         assertTrue(assembly.parts.first().isExtender)
         assertEquals(9, assembly.parts.last().glyphId)
         assertNull(font.variants(6, vertical = false))
+    }
+
+    @Test
+    fun mathKernUsesAllCornersAndUpperBoundIncludingConstantAndMissingCorners() {
+        val bytes = fixture(kern = true)
+        val font = OpenTypeMathFont(bytes)
+        bytes.fill(0)
+        val tr = MathKernCorner.TOP_RIGHT
+        for ((height, expected) in listOf(-101f to -80, -100f to -20, -99f to -20,
+            199.99f to -20, 200f to 50, 200.01f to 50, 10000f to 50)) {
+            assertEquals(expected, font.mathKern(6, tr, height), "height=$height")
+        }
+        assertEquals(-100, font.mathKern(6, MathKernCorner.BOTTOM_RIGHT, -10000f))
+        assertEquals(-100, font.mathKern(6, MathKernCorner.BOTTOM_RIGHT, 10000f))
+        assertEquals(15, font.mathKern(6, MathKernCorner.TOP_LEFT, 0f))
+        assertEquals(86, font.mathKern(6, MathKernCorner.BOTTOM_LEFT, 0f))
+        assertEquals(0, font.mathKern(2, tr, 0f))
+        assertEquals(0, OpenTypeMathFont(fixture()).mathKern(6, tr, 0f))
+        val absent = fixture(kern = true).also { it.put16(tableOffset(it, 3) + 338, 0) }
+        assertEquals(0, OpenTypeMathFont(absent).mathKern(6, MathKernCorner.TOP_LEFT, 0f))
+        assertFailsWith<IllegalArgumentException> { font.mathKern(16, tr, 0f) }
+        assertFailsWith<IllegalArgumentException> { font.mathKern(6, tr, Float.NaN) }
+    }
+
+    @Test
+    fun rejectsMalformedMathKernOffsetsCountsOrderingAndDeviceReferences() {
+        val mutations: List<(ByteArray, Int) -> Unit> = listOf(
+            { b, m -> b.put16(m + 230, 0xffff) }, // MathKernInfo outside MATH
+            { b, m -> b.put16(m + 332, 2) }, // Coverage points into header
+            { b, m -> b.put16(m + 334, 2) }, // Coverage/count mismatch
+            { b, m -> b.put16(m + 336, 4) }, // corner points into records
+            { b, m -> b.put16(m + 336, 0xffff) },
+            { b, m -> b.put16(m + 350, 0xffff) }, // n heights needs n+1 values
+            { b, m -> b.put16(m + 356, -100) }, // duplicate, not increasing
+            { b, m -> b.put16(m + 356, -101) }, // descending
+            { b, m -> b.put16(m + 354, 2) }, // device points into height array
+            { b, m -> b.put16(m + 354, 0xffff) },
+        )
+        for (mutate in mutations) {
+            val bytes = fixture(kern = true)
+            mutate(bytes, tableOffset(bytes, 3))
+            assertFailsWith<IllegalArgumentException> { OpenTypeMathFont(bytes) }
+        }
     }
 
     @Test
@@ -186,6 +230,7 @@ class OpenTypeMathFontTest {
         val font = OpenTypeMathFont(fixture())
         val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies())
         assertNull(provider.stretchVertical(0x1d465, 20f, 100f))
+        assertNull(provider.prepareSingleGlyph(unicode(0x1d465), MathFontRole.MATH_ITALIC, 20f, null, null))
     }
 
     @Test
@@ -213,14 +258,14 @@ class OpenTypeMathFontTest {
 }
 
 /** 手工构造只含表元数据的小 SFNT，不含下载字体、轮廓或第三方字体资源。 */
-private fun fixture(format4: Boolean = false): ByteArray {
+private fun fixture(format4: Boolean = false, kern: Boolean = false): ByteArray {
     val head = ByteArray(54).also {
         it.put32(0, 0x10000)
         it.put32(12, 0x5f0f3cf5)
         it.put16(18, 1000)
     }
     val maxp = ByteArray(6).also { it.put32(0, 0x5000); it.put16(4, 16) }
-    val math = ByteArray(332).also {
+    val math = ByteArray(if (kern) 390 else 332).also {
         it.put16(0, 1)
         it.put16(4, 10)
         it.put16(6, 224)
@@ -233,6 +278,20 @@ private fun fixture(format4: Boolean = false): ByteArray {
         it.put16(222, 60)
         it.put16(224, 8)
         it.put16(226, 24)
+        if (kern) {
+            it.put16(230, 332 - 224)
+            it.put16(332, 12) // MathKern coverage
+            it.put16(334, 1)
+            listOf(18, 40, 46, 52).forEachIndexed { corner, offset -> it.put16(336 + corner * 2, offset) }
+            it.put16(344, 1)
+            it.put16(346, 1)
+            it.put16(348, 6)
+            it.put16(350, 2) // two heights, three values
+            listOf(-100, 200, -80, -20, 50).forEachIndexed { index, value -> it.put16(352 + index * 4, value) }
+            it.put16(374, 15) // TL constant
+            it.put16(380, -100) // BR constant
+            it.put16(386, 86) // BL constant
+        }
         // Italic correction: format 1 Coverage, glyph 6 -> 40.
         it.put16(232, 8)
         it.put16(234, 1)

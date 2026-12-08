@@ -434,7 +434,8 @@ private fun assembleInlineRow(
     }
     return NodeLayout(
         width, rowAscent + descent, rowAscent,
-        topAccentAttachment = if (end == start + 1) layouts[start].topAccentAttachment else null
+        topAccentAttachment = if (end == start + 1) layouts[start].topAccentAttachment else null,
+        singleGlyph = if (end == start + 1 && width == layouts[start].width) layouts[start].singleGlyph else null
     ) { originX, originY ->
         forEachInlinePlacement(layouts, metrics, start, end, width, rowAscent, isRtl) { index, x, y ->
             layouts[index].draw(this, originX + x, originY + y)

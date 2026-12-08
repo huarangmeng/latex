@@ -25,9 +25,12 @@ package com.hrm.latex.fonts.opentype
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.translate
+import com.hrm.latex.renderer.font.MathSingleGlyph
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
+import org.jetbrains.skia.TextBlob
+import org.jetbrains.skia.TextLine
 import org.jetbrains.skia.Typeface
 import org.jetbrains.skia.impl.use
 
@@ -46,6 +49,56 @@ private class SkiaOpenTypeGlyphSource(
 ) : OpenTypeGlyphSource {
     private val glyphs = LinkedHashMap<Pair<Int, Float>, OpenTypeGlyph>()
     private var closed = false
+    private val singleGlyphs = LinkedHashMap<Pair<String, Float>, MathSingleGlyph>()
+
+    override fun prepareSingleGlyph(text: String, fontSizePx: Float): MathSingleGlyph? {
+        if (closed || !fontSizePx.isFinite() || fontSizePx <= 0f) return null
+        val scalar = lastCodePointOrNull(text) ?: return null
+        if (text.length != if (scalar > 0xffff) 2 else 1) return null
+        val key = text to fontSizePx
+        singleGlyphs[key]?.let { return it }
+        val prepared = try {
+            Font(typeface, fontSizePx).use { nativeFont ->
+                TextLine.make(text, nativeFont).use line@ { line ->
+                    val id = line.glyphs.singleOrNull()?.toInt()?.and(0xffff)
+                        ?.takeIf { it in 1 until font.glyphCount } ?: return@line null
+                    val positions = line.positions
+                    // shortcut: only unpositioned single-glyph runs; defer GPOS offsets to Compose.
+                    if (positions.size != 2 || positions[0] != 0f || positions[1] != 0f) return@line null
+                    val sameTypeface = line.textBlob?.use { blob ->
+                        TextBlob.TextBlobIter(blob).use { runs ->
+                            if (!runs.hasNext()) false else {
+                                val run = runs.next()
+                                val matches = run.typeface.use { it.uniqueId == typeface.uniqueId }
+                                matches && run.glyphs.size == 1 && !runs.hasNext()
+                            }
+                        }
+                    } ?: false
+                    if (!sameTypeface) return@line null
+                    val nativePath = nativeFont.getPath(id.toShort()) ?: return@line null
+                    val ink = nativePath.computeTightBounds()
+                    val path = nativePath.asComposePath()
+                    val bounds = Rect(ink.left, ink.top, ink.right, ink.bottom)
+                    if (bounds.isEmpty) return@line null
+                    val scale = fontSizePx / font.unitsPerEm
+                    MathSingleGlyph(
+                        advancePx = line.width,
+                        inkBoundsPx = bounds,
+                        italicCorrectionPx = font.italicCorrection(id) * scale,
+                        topAccentAttachmentPx = font.topAccentAttachment(id)?.times(scale) ?: line.width / 2f,
+                        kern = { corner, height -> font.mathKern(id, corner, height / scale) * scale },
+                    ) { color, x, y ->
+                        translate(left = x, top = y) { drawPath(path, color) }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        if (singleGlyphs.size >= 128) singleGlyphs.remove(singleGlyphs.keys.first())
+        singleGlyphs[key] = prepared
+        return prepared
+    }
 
     override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? {
         require(glyphId in 0 until font.glyphCount) { "Glyph ID outside this font" }
@@ -78,6 +131,7 @@ private class SkiaOpenTypeGlyphSource(
         if (closed) return
         closed = true
         glyphs.clear()
+        singleGlyphs.clear()
         typeface.close()
     }
 }
