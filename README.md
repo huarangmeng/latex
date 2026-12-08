@@ -89,12 +89,14 @@ Plain TeX support includes `\surd`, `\smallint`, `\intop`, `\ointop`, `\ldotp`, 
 <details>
 <summary><b>Accents & Decorations (42+)</b> — accents, cancels, extensible arrows, stacking, bracket annotations</summary>
 
-- **Accents**: `\hat`, `\tilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
+- **Accents**: `\hat`, `\tilde`, `\widetilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
 - **Brace annotations**: `\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **Arrow decorations**: `\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **Cancel lines**: `\cancel`, `\bcancel` (reverse), `\xcancel` (cross)
 - **Extensible arrows and equals**: `\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **Stacking**: `\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` has its own `AccentType.WIDETILDE` semantics, distinct from fixed-size `\tilde`. Its default rendering uses the existing vector-decoration path: the wave follows the base width without stretching a font glyph or requiring a font-specific variant. Nested accents, scripts, fractions and `\skew` share this layout in Compose, PNG and SVG. MathML marks it as a stretchy accent, accessibility describes a “wide tilde”, and editor source writeback preserves the command. The new enum entry is appended, preserving existing accent ordinals; external exhaustive `when` expressions must handle it.
 </details>
 
 <details>
@@ -125,6 +127,8 @@ The renderer uses LaTeX's fallback shapes for `\textsw{...}` / `\swshape` (itali
 <summary><b>Math Mode Switching</b></summary>
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$` (inline), `$$...$$` (display). Denominators, radicals, and subscripts use cramped style automatically. Manual controls include `\cramped{...}`, `\cramped[\scriptstyle]{...}`, and LuaTeX's four `\cramped...style` commands.
+
+Arrow labels, stacked annotations, and tensor indices advance the math style, including nested scripts and `\mathchoice`; lower labels/indices use cramped style. `\substack` rows explicitly use non-cramped `\scriptstyle`, without shrinking again inside limits. AMS `\sideset` uses a display-style operator with script-style corners; mathtools `\prescript` selects the next script size for both non-cramped argument boxes.
 
 In math mode, `-` produces the minus sign (−, U+2212), including in scripts. Binary and unary minus use the corresponding TeX spacing. Text commands such as `\text{well-known}` keep literal hyphens.
 </details>

@@ -89,12 +89,14 @@
 <details>
 <summary><b>装饰符号（42+）</b> — 重音、取消线、可扩展箭头、堆叠、括号标注</summary>
 
-- **重音符号**：原有重音外，支持 `\widecheck`, `\overparen`, `\underparen`
+- **重音符号**：原有重音外，支持 `\widetilde`, `\widecheck`, `\overparen`, `\underparen`
 - **大括号标注**：`\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **箭头装饰**：`\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **取消线**：`\cancel`, `\bcancel`（反向）, `\xcancel`（交叉）
 - **可扩展箭头与等号**：`\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **堆叠**：`\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` 使用独立的 `AccentType.WIDETILDE` 语义，与固定大小的 `\tilde` 区分。默认复用现有矢量装饰路径，使波浪宽度跟随底字，不拉伸普通字体字形，也不要求字体专用变体。嵌套重音、上下标、分式和 `\skew` 在 Compose、PNG 与 SVG 中共用排版；MathML 显式标记可伸缩重音，无障碍描述为 “wide tilde”，编辑器源码回写保留命令。新枚举值追加于末尾，保留已有重音的 ordinal；外部穷尽 `when` 需补充该分支。
 </details>
 
 <details>
@@ -125,6 +127,8 @@
 <summary><b>数学模式切换</b></summary>
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$`（行内）, `$$...$$`（展示）。分母、根式、下标等位置会自动使用 cramped 样式；也支持 `\cramped{...}`、`\cramped[\scriptstyle]{...}` 和 LuaTeX 的四个 `\cramped...style` 命令。
+
+箭头标注、堆叠标注及张量指标会转换数学样式，嵌套上下标和 `\mathchoice` 因而使用正确级别；下方标注/指标使用 cramped 样式。`\substack` 每行显式使用非 cramped 的 `\scriptstyle`，放入上下限不会再次缩小。AMS `\sideset` 使用展示样式的运算符及 script 样式的四角标注；mathtools `\prescript` 的两个参数盒均选择下一级字号并保持非 cramped。
 
 数学模式中的 `-` 使用减号字形（−，U+2212），上下标中也一样；二元减法和一元负号遵循各自的 TeX 间距规则。`\text{well-known}` 等文本命令保留原始连字符。
 </details>

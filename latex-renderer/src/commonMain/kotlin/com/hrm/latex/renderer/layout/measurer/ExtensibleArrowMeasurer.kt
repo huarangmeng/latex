@@ -34,7 +34,7 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.model.LatexNode.ExtensibleArrow.Direction
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
-import com.hrm.latex.renderer.model.shrink
+import com.hrm.latex.renderer.model.toScriptStyle
 import com.hrm.latex.renderer.utils.LayoutUtils
 import com.hrm.latex.renderer.utils.MathConstants
 import kotlin.math.max
@@ -60,9 +60,10 @@ internal class ExtensibleArrowMeasurer : NodeMeasurer {
         measureGroup: (List<LatexNode>, RenderContext) -> NodeLayout
     ): NodeLayout {
         node as LatexNode.ExtensibleArrow
-        val aboveStyle = context.shrink(MathConstants.STACK_SCRIPT_SCALE)
-        val aboveLayout = measureGroup(listOf(node.content), aboveStyle)
-        val belowLayout = node.below?.let { measureGroup(listOf(it), aboveStyle) }
+        val aboveLayout = measureGroup(listOf(node.content), context.toScriptStyle())
+        val belowLayout = node.below?.let {
+            measureGroup(listOf(it), context.toScriptStyle(isSubscript = true))
+        }
 
         val minArrowLength = with(density) { MathConstants.EXTENSIBLE_ARROW_MIN_LENGTH_DP.dp.toPx() }
         val contentWidth = max(

@@ -251,6 +251,7 @@
 ### ✅ 已支持
 - ✅ `\hat{x}` 帽子 x̂
 - ✅ `\tilde{x}` 波浪线 x̃
+- ✅ `\widetilde{ABC}` 独立 `WIDETILDE` 宽波浪语义；保留 `TILDE`，新枚举值追加于末尾以维持旧 ordinal。MathML 输出可伸缩重音，无障碍描述区分宽波浪；AST 打印保留类型，编辑器以原始 LaTeX 源码回写并重解析（AST 调试打印不是 LaTeX 序列化器）。渲染默认复用矢量波浪路径，不依赖字体变体。
 - ✅ `\bar{x}` 上划线 x̄
 - ✅ `\overline{AB}` 长上划线
 - ✅ `\underline{text}` 下划线

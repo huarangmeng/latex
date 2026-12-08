@@ -92,6 +92,71 @@ class SkiaPlatformRenderingTest {
     }
 
     @Test
+    fun wideTildeCompositionHasMatchingPngAndSvgInk() = runTest {
+        val density = Density(1f)
+        val exporter = LatexExporterState(density,
+            TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr),
+            loadKatexFonts { readResourceBytes(it) })
+        val samples = listOf(
+            """\widetilde{x}""", """\widetilde{abcdefgh}""", """\widetilde{}""",
+            """\widetilde{\widetilde{AB}+\tilde{x}}_i^2""",
+            """x^{\widetilde{AB}}_{\widetilde{xy}}""",
+            """\widetilde{\frac{a+b}{c+d}}""",
+            """\skew{-9}\widetilde{AB}+\skew9\widetilde{AB}""",
+        )
+        for (source in samples) for (scale in listOf(1f, 2f)) {
+            val config = LatexConfig(fontSize = 24.sp)
+            val png = assertNotNull(exporter.export(source, config,
+                ExportConfig(scale = scale, transparentBackground = true)))
+            val svg = assertNotNull(exporter.exportSvg(source, config, SvgExportConfig(scale = scale)))
+            assertEquals(png.width, svg.width, source)
+            assertEquals(png.height, svg.height, source)
+            assertFalse("<text" in svg.svg || "<image" in svg.svg, "The fallback is vector ink, not a font variant")
+            Image.makeFromEncoded(assertNotNull(png.bytes)).use { image ->
+                Bitmap().use { raster ->
+                    assertTrue(raster.allocN32Pixels(png.width, png.height))
+                    assertTrue(image.readPixels(raster))
+                    Data.makeFromBytes(svg.bytes).use { data ->
+                        SVGDOM(data).use { dom ->
+                            Surface.makeRasterN32Premul(svg.width, svg.height).use { surface ->
+                                surface.canvas.clear(Color.TRANSPARENT)
+                                dom.setContainerSize(svg.width.toFloat(), svg.height.toFloat())
+                                dom.render(surface.canvas)
+                                surface.makeImageSnapshot().use { vectorImage ->
+                                    Bitmap().use { vector ->
+                                        assertTrue(vector.allocN32Pixels(svg.width, svg.height))
+                                        assertTrue(vectorImage.readPixels(vector))
+                                        assertMatchingInk(raster, vector, source)
+                                        assertMatchingInk(vector, raster, source)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Allow only one pixel of rasterizer antialiasing, not missing decoration ink. */
+    private fun assertMatchingInk(actual: Bitmap, expected: Bitmap, source: String) {
+        var ink = 0
+        var unmatched = 0
+        for (y in 0 until actual.height) for (x in 0 until actual.width) {
+            if (Color.getA(actual.getColor(x, y)) <= 64) continue
+            ink++
+            val matched = (maxOf(0, y - 1)..minOf(expected.height - 1, y + 1)).any { row ->
+                (maxOf(0, x - 1)..minOf(expected.width - 1, x + 1)).any { column ->
+                    Color.getA(expected.getColor(column, row)) > 64
+                }
+            }
+            if (!matched) unmatched++
+        }
+        assertTrue(ink > 2, source)
+        assertTrue(unmatched <= ink * 0.01f, "$source: $unmatched of $ink ink pixels differ by more than one pixel")
+    }
+
+    @Test
     fun unpairedSurrogatesMeasureAndRenderWithoutCrashing() = runTest {
         val fonts = loadKatexFonts { readResourceBytes(it) }
         val bytes = assertNotNull(fonts.mainBytes)
