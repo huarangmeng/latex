@@ -18,6 +18,8 @@ NCM_ARCHIVE = "https://download.gnu.org.ua/release/newcm/newcm-8.1.1.txz"
 NCM_ARCHIVE_SHA = "1c10a9e2be6b0978a5d6e851094de72727237c1794ac200bc63604eb49adcba0"
 NCM_MEMBER = "newcm-8.1.1/otf/NewCMMath-Regular.otf"
 STIX_ROOT = "https://raw.githubusercontent.com/stipub/stixfonts/744a22a4dd626cd14d75728aef34fc8ad7c85db0"
+# Compose's macOS reader validates this prefix before trying the Native test bundle.
+RESOURCE_PATH = "composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts"
 FONTS = {
     "NewCMMath-Regular.otf": "d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7",
     "STIXTwoMath-Regular.otf": "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
@@ -49,7 +51,7 @@ def download(url, expected):
 
 
 def prepare(output, ncm=None, stix=None):
-    output = output / "opentype-test-fonts"
+    output = output / RESOURCE_PATH
     payloads = {}
     if ncm:
         payloads["NewCMMath-Regular.otf"] = Path(ncm).read_bytes()

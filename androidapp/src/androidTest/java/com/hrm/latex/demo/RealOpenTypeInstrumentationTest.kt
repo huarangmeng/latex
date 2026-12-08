@@ -23,6 +23,7 @@ import com.hrm.latex.fonts.opentype.OpenTypeMathRunSource
 import com.hrm.latex.fonts.opentype.RecordingGlyphSource
 import com.hrm.latex.fonts.opentype.assertCacheAndClose
 import com.hrm.latex.fonts.opentype.assertMatchingInk
+import com.hrm.latex.fonts.opentype.assertOverarrowGap
 import com.hrm.latex.fonts.opentype.assertRealGlyphsAndMathKern
 import com.hrm.latex.fonts.opentype.assertRealMathRuns
 import com.hrm.latex.fonts.opentype.assertRealVariantsAndAssembly
@@ -89,7 +90,9 @@ class RealOpenTypeInstrumentationTest {
             }
         }
         for (name in realFontFiles) {
-            val bytes = instrumentation.context.assets.open("opentype-test-fonts/$name").use { it.readBytes() }
+            val bytes = instrumentation.context.assets.open(
+                "composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts/$name"
+            ).use { it.readBytes() }
             val file = File.createTempFile("opentype-reference-", ".otf", instrumentation.targetContext.cacheDir)
             val typeface = try {
                 file.writeBytes(bytes)
@@ -140,8 +143,10 @@ class RealOpenTypeInstrumentationTest {
     }
 
     private fun assertExports(ready: Ready) {
-        for (formula in listOf("\\mathrm{ABC}", "\\overrightarrow{\\mathrm{ABC}}",
-            "\\left(\\frac{1}{\\frac{1}{x}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}")) {
+        val output = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "opentype-evidence").apply { mkdirs() }
+        for ((index, formula) in listOf("\\mathrm{ABC}", "\\overrightarrow{\\mathrm{ABC}}",
+            "\\left(\\frac{1}{\\frac{1}{x}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}").withIndex()) {
             ready.spy.runs.clear()
             ready.spy.glyphIds.clear()
             val png = assertNotNull(ready.exporter.export(formula, ready.config,
@@ -149,10 +154,13 @@ class RealOpenTypeInstrumentationTest {
             val svg = assertNotNull(ready.exporter.exportSvg(formula, ready.config,
                 SvgExportConfig(transparentBackground = true)))
             val encoded = assertNotNull(png.bytes)
+            File(output, "${ready.fixture.name}-$index.png").writeBytes(encoded)
+            File(output, "${ready.fixture.name}-$index.svg").writeText(svg.svg)
             val decoded = assertNotNull(BitmapFactory.decodeByteArray(encoded, 0, encoded.size))
             try { assertMatchingInk(decoded.asImageBitmap(), png.imageBitmap) } finally { decoded.recycle() }
             assertContains(svg.svg, "<path")
             assertFalse("<text" in svg.svg || "<image" in svg.svg)
+            if ("overrightarrow" in formula) assertOverarrowGap(png.imageBitmap)
             assertEquals(png.width, svg.width)
             assertEquals(png.height, svg.height)
             // Decode the actual recorder's vector subset, including transforms, then compare ink.

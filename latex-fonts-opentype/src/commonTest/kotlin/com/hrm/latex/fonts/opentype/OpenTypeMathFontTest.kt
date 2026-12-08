@@ -381,8 +381,13 @@ class OpenTypeMathFontTest {
         for (text in listOf("ABC123", "αΓ∂→", "±×÷¬", unicode(0x1d434, 0x1d435, 0x1d436), "A".repeat(128))) {
             assertTrue(isSupportedMathRun(text), text)
         }
+        // 用 CharArray 在运行时构造非法 UTF-16，避免 JS 字符串常量编码将代理项替换为问号。
+        val loneHigh = charArrayOf(0xd800.toChar(), 'A').concatToString()
+        val loneLow = charArrayOf('A', 0xdc00.toChar()).concatToString()
+        assertEquals(0xd800, loneHigh.first().code)
+        assertEquals(0xdc00, loneLow.last().code)
         for (text in listOf("", "A".repeat(129), unicode(0x1d434).repeat(129), "A\u0301B", "A\u200dB",
-            "A\ufe0f", "A\nB", "A B", "中文", "مرحبا", "אב", unicode(0x1f642), "\ud800A", "A\udc00")) {
+            "A\ufe0f", "A\nB", "A B", "中文", "مرحبا", "אב", unicode(0x1f642), loneHigh, loneLow)) {
             assertFalse(isSupportedMathRun(text), text)
         }
     }

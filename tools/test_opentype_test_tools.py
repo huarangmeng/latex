@@ -6,6 +6,7 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -20,6 +21,28 @@ class OpenTypeTestToolsTest(unittest.TestCase):
         self.assertEqual(b"authorized fixture", prepare["verified"](b"authorized fixture", expected, "font"))
         with self.assertRaises(ValueError):
             prepare["verified"](b"changed fixture", expected, "font")
+
+    def test_prepared_resources_use_the_compose_package_path(self):
+        resource_path = 'composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts'
+        self.assertEqual(resource_path, prepare['RESOURCE_PATH'])
+        self.assertEqual('assets/' + resource_path + '/', apks['ASSET_PATH'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ncm, stix = root / 'ncm.otf', root / 'stix.otf'
+            ncm.write_bytes(b'ncm fixture')
+            stix.write_bytes(b'stix fixture')
+            namespace = prepare['prepare'].__globals__
+            hashes = {name: hashlib.sha256(data).hexdigest() for name, data in (
+                ('NewCMMath-Regular.otf', ncm.read_bytes()),
+                ('STIXTwoMath-Regular.otf', stix.read_bytes()),
+            )}
+            with patch.dict(namespace, FONTS=hashes, download=lambda *_: b'license fixture'):
+                prepare['prepare'](root / 'resources', ncm, stix)
+            expected = root / 'resources' / resource_path
+            self.assertEqual(ncm.read_bytes(), (expected / 'NewCMMath-Regular.otf').read_bytes())
+            self.assertEqual(stix.read_bytes(), (expected / 'STIXTwoMath-Regular.otf').read_bytes())
+            self.assertTrue(all((expected / name).is_file() for name in apks['LICENSE_NAMES']))
+            self.assertFalse((root / 'resources' / 'opentype-test-fonts').exists())
 
     def test_report_gate_requires_real_execution_and_rejects_skips(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -44,8 +67,16 @@ class OpenTypeTestToolsTest(unittest.TestCase):
                 archive.writestr('AndroidManifest.xml', b'fixture')
             with zipfile.ZipFile(test, 'w') as archive:
                 for name in apks['FONT_NAMES'] | apks['LICENSE_NAMES']:
-                    archive.writestr('assets/opentype-test-fonts/' + name, b'fixture')
+                    archive.writestr(apks['ASSET_PATH'] + name, b'fixture')
             apks['check'](root)
+            with zipfile.ZipFile(test, 'w') as archive:
+                for name in apks['FONT_NAMES'] | apks['LICENSE_NAMES']:
+                    archive.writestr('assets/opentype-test-fonts/' + name, b'fixture')
+            with self.assertRaises(ValueError):
+                apks['check'](root)
+            with zipfile.ZipFile(test, 'w') as archive:
+                for name in apks['FONT_NAMES'] | apks['LICENSE_NAMES']:
+                    archive.writestr(apks['ASSET_PATH'] + name, b'fixture')
             with zipfile.ZipFile(app, 'a') as archive:
                 archive.writestr('assets/NewCMMath-Regular.otf', b'fixture')
             with self.assertRaises(ValueError):

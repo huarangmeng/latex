@@ -10,7 +10,7 @@ sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
 sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
 image="system-images;android-$api;google_apis;x86_64"
-"$sdkmanager" "$image"
+"$sdkmanager" "emulator" "platform-tools" "$image"
 export ANDROID_AVD_HOME
 ANDROID_AVD_HOME="$(mktemp -d "$RUNNER_TEMP/latex-opentype-avd-XXXXXX")"
 export ANDROID_SERIAL=emulator-5554
@@ -35,9 +35,17 @@ for ((attempt=0; attempt<180; attempt++)); do
 done
 [[ "$booted" == true ]]
 "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell input keyevent 82
+test_status=0
 "$repo/gradlew" -p "$repo" :androidapp:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.class=com.hrm.latex.demo.RealOpenTypeInstrumentationTest \
-    --max-workers=2 --console=plain
+    --max-workers=2 --console=plain || test_status=$?
+mkdir -p "$repo/androidapp/build/reports/androidTests/opentype-images"
+"$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" pull \
+    /sdcard/Android/data/com.hrm.latex.demo/files/opentype-evidence \
+    "$repo/androidapp/build/reports/androidTests/opentype-images" || {
+    [[ "$test_status" -ne 0 ]] || exit 1
+}
+[[ "$test_status" == 0 ]] || exit "$test_status"
 python3 -I "$repo/tools/check_opentype_test_results.py" \
     "$repo/androidapp/build/outputs/androidTest-results/connected" \
     --class-name RealOpenTypeInstrumentationTest --minimum 1

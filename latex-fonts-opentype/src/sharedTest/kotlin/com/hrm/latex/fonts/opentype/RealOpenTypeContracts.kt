@@ -145,7 +145,9 @@ internal fun assertRealMathRuns(source: OpenTypeGlyphSource) {
     val one = assertNotNull(runs.prepareMathRun("A", 48f))
     assertNotNull(one.singleGlyph)
     assertTrue(assertNotNull(runs.prepareMathRun("ABC", 48f)).advancePx > one.advancePx * 2f)
-    assertNull(runs.prepareMathRun("\ud800", 48f))
+    val loneSurrogate = charArrayOf(0xd800.toChar()).concatToString()
+    assertEquals(0xd800, loneSurrogate.single().code)
+    assertNull(runs.prepareMathRun(loneSurrogate, 48f))
     assertNull(runs.prepareMathRun("\uDBFF\uDFFF", 48f), "Missing glyph must not become .notdef")
     assertNull(runs.prepareMathRun("ABC", Float.NaN))
     assertNull(runs.prepareMathRun("ABC", 0f))
@@ -157,7 +159,13 @@ internal fun assertCacheAndClose(source: OpenTypeGlyphSource) {
     val first = assertNotNull(source.glyph(id, 36f))
     assertSame(first, source.glyph(id, 36f))
     val before = renderInk(first.inkBounds) { color, x, y -> first.draw(this, color, x, y) }.pixels()
-    repeat(140) { assertNotNull(source.glyph(id, 10f + it)) }
+    val runSource = source as OpenTypeMathRunSource
+    val run = assertNotNull(runSource.prepareMathRun("ABC", 36f))
+    val runBefore = renderInk(run.inkBoundsPx) { color, x, y -> run.draw(this, color, x, y) }.pixels()
+    repeat(140) {
+        assertNotNull(source.glyph(id, 10f + it))
+        assertNotNull(runSource.prepareMathRun("ABC", 10f + it))
+    }
     val after = renderInk(first.inkBounds) { color, x, y -> first.draw(this, color, x, y) }.pixels()
     assertContentEquals(before, after, "Eviction must not invalidate geometry retained by a live layout")
     val reloaded = assertNotNull(source.glyph(id, 36f))
@@ -167,7 +175,9 @@ internal fun assertCacheAndClose(source: OpenTypeGlyphSource) {
     source.close()
     assertNull(source.glyph(id, 36f))
     assertNull(source.prepareSingleGlyph("A", 36f))
-    assertNull((source as OpenTypeMathRunSource).prepareMathRun("ABC", 36f))
+    assertNull(runSource.prepareMathRun("ABC", 36f))
+    assertContentEquals(before, renderInk(first.inkBounds) { color, x, y -> first.draw(this, color, x, y) }.pixels())
+    assertContentEquals(runBefore, renderInk(run.inkBoundsPx) { color, x, y -> run.draw(this, color, x, y) }.pixels())
 }
 
 internal fun scalar(value: Int): String = if (value <= 0xffff) value.toChar().toString() else
@@ -199,6 +209,16 @@ internal fun assertInkContained(bounds: Rect, draw: DrawScope.(Color, Float, Flo
             y <= ceil(bounds.height).toInt() + 9, "Ink ($x,$y) escapes $bounds")
     }
     assertTrue(ink > 8, "Expected actual outline ink, not a nonempty image/container")
+}
+
+/** For the pinned ABC sample, arrow and letters must have a real empty pixel row between them. */
+internal fun assertOverarrowGap(image: ImageBitmap) {
+    val pixels = image.pixels()
+    val rows = (0 until image.height).filter { y ->
+        (0 until image.width).any { x -> (pixels[y * image.width + x] ushr 24) > 64 }
+    }
+    val gaps = rows.zipWithNext().count { (above, below) -> below > above + 1 }
+    assertEquals(1, gaps, "The arrow and ABC must form separate ink bands, not touching outlines")
 }
 
 /** Pixel agreement includes missing sections, not just nonempty or similarly sized output. */

@@ -92,7 +92,9 @@ tasks.withType<KotlinJsTest>().configureEach {
 }
 
 val verifyOpenTypeTestFonts = tasks.register("verifyOpenTypeTestFonts") {
-    val directory = openTypeTestResources.map { it.dir("opentype-test-fonts") }
+    val directory = openTypeTestResources.map {
+        it.dir("composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts")
+    }
     inputs.dir(directory)
     doLast {
         val hashes = mapOf(

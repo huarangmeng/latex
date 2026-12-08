@@ -129,6 +129,7 @@ class RealOpenTypePlatformTest {
                     assertEquals(png.height, svg.height)
                     assertContains(svg.svg, "<path")
                     assertFalse("<text" in svg.svg || "<image" in svg.svg)
+                    if ("overrightarrow" in formula) assertOverarrowGap(png.imageBitmap)
                     if ("ABC" in formula) assertTrue(spy.runs.any { it == "ABC" }, "Exporter must reach the real run source")
                     else assertTrue(spy.glyphIds.size > 2, "Assembly must request real platform glyphs")
                     Image.makeFromEncoded(assertNotNull(png.bytes)).use { decoded ->
@@ -154,7 +155,7 @@ class RealOpenTypePlatformTest {
     private suspend fun withFonts(block: suspend (String, ByteArray, OpenTypeGlyphSource) -> Unit) {
         awaitOpenTypeGraphics()
         for (name in realFontFiles) {
-            val bytes = readResourceBytes("opentype-test-fonts/$name")
+            val bytes = readResourceBytes("composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts/$name")
             val font = OpenTypeMathFont(bytes)
             val source = assertNotNull(createOpenTypeGlyphSource(font), "$name: platform source cannot be a null fallback")
             try { block(name, bytes, source) } finally { source.close() }

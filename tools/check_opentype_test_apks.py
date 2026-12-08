@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 import zipfile
 
+ASSET_PATH = "assets/composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts/"
 FONT_NAMES = {"NewCMMath-Regular.otf", "STIXTwoMath-Regular.otf"}
 LICENSE_NAMES = {"NCM-GUST-FONT-LICENSE.txt", "NCM-LPPL-1.3c.txt", "STIX-OFL.txt", "FONT-SOURCES.txt"}
 
@@ -17,10 +18,10 @@ def check(root):
             fonts = {Path(name).name for name in names} & FONT_NAMES
             if "androidTest" in apk.parts:
                 test_count += 1
-                if fonts != FONT_NAMES:
-                    raise ValueError(f"{apk}: both real test fonts are required")
-                if not LICENSE_NAMES <= {Path(name).name for name in names}:
-                    raise ValueError(f"{apk}: test fonts are missing licenses")
+                if not {ASSET_PATH + name for name in FONT_NAMES} <= set(names):
+                    raise ValueError(f"{apk}: both real test fonts are required at {ASSET_PATH}")
+                if not {ASSET_PATH + name for name in LICENSE_NAMES} <= set(names):
+                    raise ValueError(f"{apk}: test fonts are missing licenses at {ASSET_PATH}")
             else:
                 app_count += 1
                 if fonts or any("opentype-test-fonts" in name for name in names):
