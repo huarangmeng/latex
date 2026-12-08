@@ -59,8 +59,7 @@ private class SkiaOpenTypeGlyphSource(
             val advance = nativeFont.getWidths(glyphIds).single()
             val bounds = nativeFont.getBounds(glyphIds).single()
             val nativePath = nativeFont.getPath(glyphIds[0]) ?: return@use null
-            // asComposePath 是零拷贝包装，关闭原生 Path 后绘制会访问已释放指针并导致原生崩溃。
-            // 这里让原生 Path 随 source 存活，glyph 缓存清理或 source.close() 时再释放。
+            // 零拷贝包装强持有原生 Path；不能提前 close，旧布局仍可能在缓存淘汰后重绘。
             val path = nativePath.asComposePath()
             OpenTypeGlyph(
                 advancePx = advance,

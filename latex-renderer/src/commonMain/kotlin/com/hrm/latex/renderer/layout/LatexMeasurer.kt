@@ -432,7 +432,10 @@ private fun assembleInlineRow(
         }
         flushOwner()
     }
-    return NodeLayout(width, rowAscent + descent, rowAscent) { originX, originY ->
+    return NodeLayout(
+        width, rowAscent + descent, rowAscent,
+        topAccentAttachment = if (end == start + 1) layouts[start].topAccentAttachment else null
+    ) { originX, originY ->
         forEachInlinePlacement(layouts, metrics, start, end, width, rowAscent, isRtl) { index, x, y ->
             layouts[index].draw(this, originX + x, originY + y)
         }

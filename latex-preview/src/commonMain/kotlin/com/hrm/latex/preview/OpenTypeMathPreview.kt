@@ -57,10 +57,12 @@ fun OpenTypeMathPreview(
         )
     }
     val examples = listOf(
-        "数学字母与正体文本" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x}+\mathit{x}""",
-        "分式与上下标" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+\sum_{i=1}^{n}a_i""",
+        "数学字母与混合粗斜体" to """x+h+\alpha+\Gamma+\mathrm{ABC}+\mathbf{x1}+\mathit{x1}""",
+        "分式与嵌套上下标" to """\frac{x_i^2+\alpha}{1+\frac{1}{n}}+x^{y^z}+\sum_{i=1}^{n}a_i""",
+        "根指数与无横线分式" to """\sqrt[123]{\frac{1}{x}}+\binom{n}{k}""",
         "极限与积分" to """\lim_{n\to\infty}a_n+\int_0^1 x^2\,dx=\frac{1}{3}""",
-        "重音定位" to """\hat{x}+\vec{v}+\overline{AB}""",
+        "重音定位与正体底字" to """\hat{x}+\hat{\Gamma}+\vec{\Gamma}+\overline{AB}""",
+        "模参数保留数学布局" to """x\pmod{x}+a\pod{\frac{b}{c}}""",
         "纵向变体与拼装" to """\left(\frac{1}{1+\frac{1}{1+\frac{1}{1+x}}}\right)"""
     )
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

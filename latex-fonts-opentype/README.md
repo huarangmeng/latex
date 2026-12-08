@@ -44,7 +44,12 @@ fun openTypeConfig(
 - `isExtendedShape(glyphId)` 查询 ExtendedShape Coverage。
 - `variants(glyphId, vertical = true)` 查询现成变体和可选 assembly 的 parts/connector/extender 元数据。所有长度为设计单位；这些 ID **不是 Unicode 码点**，不能转换为字符串冒充字形；实际绘制需要下述同字体字形源。
 
-provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间隙/线宽、上下限间隙等可对应的 MATH 常量按 `value / unitsPerEm * fontSizePx` 接入现有接口。`OS/2` 版本至少为 2 且 `sxHeight` 为正时采用该 x-height，否则仅 xHeight 使用 fallback 的默认度量。italic/top accent 查询使用传入的实际 glyph 文本末尾码点，支持非 BMP 代理对；不推断连字或复杂 shaping 结果。
+provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间隙/线宽、上下限间隙等可对应的 MATH 常量按 `value / unitsPerEm * fontSizePx` 接入现有接口。`OS/2` 版本至少为 2 且 `sxHeight` 为正时采用该 x-height，否则仅 xHeight 使用 fallback 的默认度量。italic 查询使用实际 glyph 文本末尾码点；单字形重音附着点在叶节点测量时确定，并与布局一起传递，支持非 BMP 码点，不根据外层 AST 再猜字体角色。
+
+- `scriptScaleFactor` 使用字体指定的 script/scriptScript 百分比，两者均相对正文；脚本、分式子样式、上下限、显式数学样式、字号切换及根指数共用该比例。非正比例回退到既有默认值，不以设计单位缩放百分比。
+- 根指数使用 `radicalDegreeBottomRaisePercent` 及前后 kern；允许负 kern，提升比例针对指数底部，绘制边界包含长指数。这不等于实现根号横线与字体轮廓的完整连接。
+- 无横线分式和二项式使用 stack 的分母位移与最小间隙；有横线的分式仍使用 fraction 常量。
+- 非 KaTeX 普通重音按同一字体的实际墨迹边界排列；底字与重音各使用自身附着点，没有对应数据时居中。默认 KaTeX 重音路径保持原有算法。
 
 ## 数学字母
 
@@ -54,7 +59,7 @@ provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间�
 - 常见希腊字母、final sigma、数学 theta/epsilon/phi 等变体以及 ∂、∇；普通 italic 还包含 dotless i/j。
 - 数字、标点、其他文字及已映射的数学字符保持不变，不做 normalization，安全保留其他非 BMP 字符和未配对代理项。
 
-provider **只在 `MATH_ITALIC` 角色**调用此函数：默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体；至少 SemiBold 的字重选择粗体字形。ROMAN / `\mathrm`、普通文本及其他 fallback 角色不会因此转换。这里只复用既有字体样式命令，不增加 parser AST。
+provider **只在 `MATH_ITALIC` 角色**调用此函数：默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体；至少 SemiBold 的字重选择粗体字形。ROMAN / `\mathrm`、普通文本及其他 fallback 角色不会因此转换。渲染器仅清除已转换片段的合成样式，未转换的数字、标点保留原粗斜体；`\pmod` / `\pod` 的数学参数沿正常节点测量链处理，`mod` 本身仍为正体。这里只复用既有字体样式命令，不增加 parser AST。
 
 ## 可选纵向字形绘制
 
@@ -75,16 +80,16 @@ val config = remember(font, family, fallback, glyphs) {
 - 优先选择满足目标高度的最小纵向 variant；不足时按 MATH 的自底至顶顺序展开 assembly，保留共享横向原点，并在允许的 connector overlap 区间调整重叠。
 - extender 等量增加，重复最多 1024 次、布局最多 4096 个 part；目标无效、无法增长、连接不合法或任一 part 无可绘制路径时返回 null，整个字形沿用原回退，而不绘制半截拼装。
 - 核心自动／手动定界符和展示模式符号大算子通过 `MathFontProvider.stretchVertical` 使用同一次准备结果；大算子保留现有上下限布局，默认 KaTeX provider 不进入新路径。
-- JVM、Apple、JS、Wasm 的实现使用 Skia 的真实 glyph path，再复制为独立 Compose `Path`，测量、绘制和矢量导出使用同一几何。路径闭包不引用已关闭的 Font／Typeface；缓存只归本 source、上限 128 项。
+- JVM、Apple、JS、Wasm 的实现使用 Skia 的真实 glyph path，并以 `asComposePath()` 零拷贝包装，测量、绘制和矢量导出使用同一几何。绘制闭包强持有 Path，不提前关闭它；缓存淘汰不会使已准备布局失去轮廓，原生路径由平台托管对象回收。缓存只归本 source、上限 128 项。
 - **Android 默认返回 null，仍使用原有定界符／算子回退。** API 31 的原生 `drawGlyphs` 不能直接维持本项目现有 SVG Canvas 的矢量导出契约；不把屏幕绘制支持冒充导出支持，也不增加轮廓解析引擎绕过。
-- `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source。此接口不执行 shaping、MathKern、可变字体修正；字形路径及平台编译效果均未运行验证。
+- `rememberOpenTypeGlyphSource` 随组合关闭源；非 Compose 宿主需提供并管理自己的 source，关闭后不得继续向它请求字形。此接口不执行 shaping、MathKern、可变字体修正，源码接线和平台实测是不同的支持层级。
 
 ## 解析边界
 
 依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现，不使用其他数学引擎源码或新增第三方依赖。
 
 - 仅接收 standalone SFNT，签名为 TrueType 1.0 或 OTTO；不解压 TTC、WOFF、WOFF2。
-- MATH 仅支持 `1.0`：头部三个子表偏移均为 Offset16，校验必需子表地址；其他 minor 版本需要按官方结构核对后再支持。
+- MATH 按 `1.0` 已定义的公共结构读取：要求 major 为 1，保留 minor，不读取未知扩展字段。头部三个子表偏移为 Offset16；这不表示支持未来 minor 版本新增的能力。
 - Coverage format 1/2、Unicode cmap format 4/12；format 4 按需查询段及 range offset，format 12 二分查找范围，不展开整个 Unicode。
 - 文件最多 32 MiB，SFNT 表与 cmap encoding 记录各最多 4096，cmap 12 最多 65536 个 group，每个 glyph 最多 4096 个 variant / assembly part，解析记录总预算 1000000。
 - 32 位偏移先按无符号数保留为 Long，校验表内范围后才收窄；计数必须容纳于所属表剩余字节。重复表、表重叠、无效 Coverage、无效引用、超预算和缺失 MATH 均抛 `IllegalArgumentException`。查询时也检查 glyph ID，不把损坏映射当成缺字成功返回。
@@ -97,16 +102,12 @@ val config = remember(font, family, fallback, glyphs) {
 - 自有 CFF/CFF2/glyf 轮廓解析器、横向 assembly、根号横线连接排版及完整 OpenType shaping。纵向绘制使用平台正式提供的真实 glyph 路径，不引入另一套字体引擎。
 - MathKern 排版（仅检查已引用结构）、GSUB/GPOS、`ssty` / `dtls` / `flac` shaping。
 - Device 像素修正、VariationIndex/可变字体实例修正（只检查结构、使用未修正的设计单位）。
-- 将所有 MATH 常量接入现有 renderer：脚本缩放、根指数、stack 等额外约束仍受 renderer 现有接口限制。例如分母位移接口不传 `hasRule`，无法单独指定无横线 stack 的分母位移。
+- 将所有 MATH 常量与全部命令接入字体专用布局；tensor、substack、部分箭头标签等仍可能使用原有显式缩小比例，不能把核心脚本路径接入泛化成所有命令均遵循 MATH。
+- 正文中西文间距、标点避头尾、两端对齐、独立 AST 或第二套正文渲染器；这些不属于数学字体模块。
 - 自动字体加载、缺字自动换 provider、所有数学 alphabet 风格，或消除所有 Compose 合成粗斜体与数学专用字形之间的差异。
 
-## 本次验证状态
+## 验证边界
 
-草稿实现，已完成以下验证：
+此模块仍是草稿，不承诺任意字体与 TeX 等价。合成元数据用例检查解析、字体角色与布局契约；JVM、Apple 和浏览器任务分别检查各自实际编译和测试结果，某个 job 绿色不代表未列入该 job 的模块已通过。
 
-- JVM 上 `:latex-fonts-opentype`、`latex-renderer`、`latex-preview` 编译通过；两个模块的定向 JVM 测试通过；`skiaMain` 元数据编译通过。
-- 用仓外临时程序读取完整 New Computer Modern Math 与 STIX Two Math 字体，均成功构造；左括号的纵向变体与 assembly 数据可读取。曾发现解析层把 `startConnectorLength`/`endConnectorLength` 误当作不得超过 `fullAdvance`，错误拒绝 STIX 官方字体，现已按 OpenType MATH 规范移除该过度校验。
-- 在 JVM 离屏渲染默认 KaTeX、NCM、STIX 三套复杂公式并人工查看图像：数学字母、分式、根号、积分/ Limits、上下标、重音与纵向括号均正常显示，未见缺字、重叠或裁切。
-- 用 Compose 官方源码与原生崩溃堆栈确认 `asComposePath()` 为零拷贝包装，关闭底层 Skia `Path` 后绘制会 `EXCEPTION_ACCESS_VIOLATION`；字形 Path 现随 glyph source 生命周期持有，不提前关闭。
-
-未验证部分：Android 字形后端仍返回 null（沿用原有回退）；Apple/JS/Wasm 仅通过编译，未跑真实字形路径；横向 assembly、MathKern、GSUB/GPOS、`ssty`/`dtls`/`flac` 未实现。附带预览入口不是这些能力的验收证据。
+真实字体验收需由宿主提供合法 NCM/STIX 等字体，检查普通/嵌套脚本、根指数、无横线分式、重音、模参数及高定界符，人工查看 PNG 与 SVG，并核对行内/块级尺寸、基线和缓存淘汰后重绘。临时验收字体和图像不打包进库；具体提交的执行记录与未通过范围见 PR/CI，不能用预览入口或单平台结果代替跨平台验收。

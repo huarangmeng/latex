@@ -102,6 +102,39 @@ class OpenTypeMathFontTest {
     }
 
     @Test
+    fun providerUsesScriptRootDegreeAndStackConstantsWithoutKaTeXDelegation() {
+        val bytes = fixture()
+        val mathOffset = tableOffset(bytes, 3)
+        fun constant(constant: OpenTypeMathConstant, value: Int) {
+            bytes.put16(mathOffset + 18 + constant.ordinal * 4, value)
+        }
+        constant(OpenTypeMathConstant.SUPERSCRIPT_BASELINE_DROP_MAX, 150)
+        constant(OpenTypeMathConstant.SUBSCRIPT_BASELINE_DROP_MIN, 80)
+        constant(OpenTypeMathConstant.RADICAL_KERN_BEFORE_DEGREE, 100)
+        constant(OpenTypeMathConstant.RADICAL_KERN_AFTER_DEGREE, -200)
+        constant(OpenTypeMathConstant.STACK_BOTTOM_SHIFT_DOWN, 300)
+        constant(OpenTypeMathConstant.STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN, 400)
+        constant(OpenTypeMathConstant.STACK_GAP_MIN, 80)
+        constant(OpenTypeMathConstant.STACK_DISPLAY_STYLE_GAP_MIN, 160)
+        constant(OpenTypeMathConstant.FRACTION_DENOMINATOR_SHIFT_DOWN, 500)
+        val provider = OpenTypeMathFont(bytes).provider(FontFamily.Serif, systemLatexFontFamilies())
+        assertEquals(1f, provider.scriptScaleFactor(0))
+        assertEquals(0.8f, provider.scriptScaleFactor(1))
+        assertEquals(0.6f, provider.scriptScaleFactor(2))
+        assertEquals(15f, provider.superscriptDrop(100f, 70f), 0.0001f)
+        assertEquals(8f, provider.subscriptDrop(100f, 70f), 0.0001f)
+        assertEquals(30f, provider.fractionDenominatorShiftDown(100f, false, false), 0.0001f)
+        assertEquals(40f, provider.fractionDenominatorShiftDown(100f, true, false), 0.0001f)
+        assertEquals(50f, provider.fractionDenominatorShiftDown(100f, false, true), 0.0001f)
+        assertEquals(8f, provider.stackGapMin(100f, false), 0.0001f)
+        assertEquals(16f, provider.stackGapMin(100f, true), 0.0001f)
+        val degree = requireNotNull(provider.radicalDegreeMetrics(100f))
+        assertEquals(0.6f, degree.bottomRaiseRatio, 0.0001f)
+        assertEquals(10f, degree.kernBeforePx, 0.0001f)
+        assertEquals(-20f, degree.kernAfterPx, 0.0001f)
+    }
+
+    @Test
     fun mathAlphabetHandlesGreekPlanckHAndUtf16WithoutChangingOtherText() {
         assertEquals(unicode(0x1d434, 0x210e, 0x1d465), mathAlphabet("Ahx"))
         assertEquals(unicode(0x1d400, 0x1d421, 0x1d431), mathAlphabet("Ahx", bold = true, italic = false))
@@ -130,6 +163,22 @@ class OpenTypeMathFontTest {
         assertNull(planVerticalGlyphAssembly(assembly, 51, 1100.0))
         assertNull(planVerticalGlyphAssembly(assembly, 20, Double.POSITIVE_INFINITY))
         assertNull(planVerticalGlyphAssembly(assembly, 20, 1e20))
+    }
+
+    @Test
+    fun verticalAssemblyLimitsActualOverlapInsteadOfRejectingLongConnectors() {
+        val bottom = OpenTypeMathGlyphPart(1, 0, 250, 200, false)
+        val top = OpenTypeMathGlyphPart(2, 50, 0, 200, false)
+        val assembly = OpenTypeMathGlyphAssembly(0, listOf(bottom, top))
+        val plan = requireNotNull(planVerticalGlyphAssembly(assembly, 20, 360.0))
+        assertEquals(160.0, plan.origins[1], 0.00001)
+        assertEquals(360.0, plan.origins[1] + top.fullAdvance, 0.00001)
+        assertNull(planVerticalGlyphAssembly(assembly, 51, 360.0))
+
+        val longBoth = assembly.copy(parts = listOf(bottom, top.copy(startConnectorLength = 250)))
+        val bounded = requireNotNull(planVerticalGlyphAssembly(longBoth, 20, 200.0))
+        assertTrue(bounded.origins[1] >= bounded.origins[0])
+        assertNull(planVerticalGlyphAssembly(longBoth, 201, 360.0))
     }
 
     @Test

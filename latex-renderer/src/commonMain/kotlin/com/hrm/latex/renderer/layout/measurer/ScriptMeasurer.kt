@@ -208,11 +208,11 @@ internal class ScriptMeasurer : NodeMeasurer {
         val subLayout = if (isSuper) otherScriptLayout else currentScriptLayout
         val characterBox = isCharacterBox(realBase)
         var superShift = if (characterBox) 0f else {
-            realBaseLayout.baseline - (provider?.superscriptDrop(scriptFontSizePx) ?: 0f)
+            realBaseLayout.baseline - (provider?.superscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
         }
         var subShift = if (characterBox) 0f else {
             (realBaseLayout.height - realBaseLayout.baseline) +
-                (provider?.subscriptDrop(scriptFontSizePx) ?: 0f)
+                (provider?.subscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
         }
 
         val xHeight = provider?.xHeight(fontSizePx) ?: fontSizePx * 0.431f
@@ -286,7 +286,7 @@ internal class ScriptMeasurer : NodeMeasurer {
         val scriptDepth = scriptLayout.height - scriptLayout.baseline
         val shift = if (isSuper) {
             val initial = if (characterBox) 0f else {
-                baseLayout.baseline - (provider?.superscriptDrop(scriptFontSizePx) ?: 0f)
+                baseLayout.baseline - (provider?.superscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
             }
             val minimum = provider?.superscriptShiftUp(
                 fontSizePx,
@@ -297,7 +297,7 @@ internal class ScriptMeasurer : NodeMeasurer {
         } else {
             val initial = if (characterBox) 0f else {
                 (baseLayout.height - baseLayout.baseline) +
-                    (provider?.subscriptDrop(scriptFontSizePx) ?: 0f)
+                    (provider?.subscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
             }
             val minimum = provider?.subscriptShiftDown(fontSizePx, hasSuperscript = false)
                 ?: (fontSizePx * MathConstants.SUBSCRIPT_SHIFT)

@@ -89,14 +89,17 @@ jobs:
             :latex-parser:macosArm64Test \
             :latex-renderer:macosArm64Test \
             :latex-fonts-katex:macosArm64Test \
+            :latex-fonts-opentype:macosArm64Test \
             :latex-renderer:compileKotlinIosArm64 \
             :latex-renderer:compileKotlinIosSimulatorArm64 \
+            :latex-fonts-opentype:compileKotlinIosArm64 \
+            :latex-fonts-opentype:compileKotlinIosSimulatorArm64 \
             --max-workers=2 \
             --console=plain
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          modules = ("latex-parser", "latex-renderer")
+          modules = ("latex-parser", "latex-renderer", "latex-fonts-opentype")
           reports = {}
           for module in modules:
               reports[module] = [ET.parse(report).getroot() for report in
@@ -109,26 +112,33 @@ jobs:
                      for key in ("failures", "errors", "skipped")):
                   raise SystemExit(f"{module}: macosArm64Test 存在失败或跳过")
               print(f"{module}: macosArm64Test 已执行 {executed} 项测试")
-          for test_class, minimum in (("SkiaPlatformRenderingTest", 1), ("PlatformMacosTest", 2),
-                                      ("LayoutIdentityTest", 2), ("FontResourceCacheTest", 3)):
+          for module, test_class, minimum in (
+              ("latex-renderer", "SkiaPlatformRenderingTest", 1),
+              ("latex-renderer", "PlatformMacosTest", 2),
+              ("latex-renderer", "LayoutIdentityTest", 2),
+              ("latex-renderer", "FontResourceCacheTest", 3),
+              ("latex-fonts-opentype", "OpenTypeMathFontTest", 1),
+          ):
               count = sum(int(report.get("tests", 0)) - int(report.get("skipped", 0))
-                          for report in reports["latex-renderer"] if test_class in report.get("name", ""))
+                          for report in reports[module] if test_class in report.get("name", ""))
               if count < minimum:
-                  raise SystemExit(f"macosArm64Test: {test_class} 预期至少 {minimum} 项，实际 {count}")
-              print(f"macosArm64Test: {test_class} 已执行 {count} 项测试")
+                  raise SystemExit(f"{module}:macosArm64Test: {test_class} 预期至少 {minimum} 项，实际 {count}")
+              print(f"{module}:macosArm64Test: {test_class} 已执行 {count} 项测试")
           PYTEST
 
-      - name: 验证四个模块的 Native 发布元数据（不发布）
+      - name: 验证五个模块的 Native 发布元数据（不发布）
         run: |
           ./gradlew \
             :latex-base:generateMetadataFileForKotlinMultiplatformPublication \
             :latex-parser:generateMetadataFileForKotlinMultiplatformPublication \
             :latex-renderer:generateMetadataFileForKotlinMultiplatformPublication \
             :latex-fonts-katex:generateMetadataFileForKotlinMultiplatformPublication \
+            :latex-fonts-opentype:generateMetadataFileForKotlinMultiplatformPublication \
             :latex-base:generateMetadataFileForMacosArm64Publication \
             :latex-parser:generateMetadataFileForMacosArm64Publication \
             :latex-renderer:generateMetadataFileForMacosArm64Publication \
             :latex-fonts-katex:generateMetadataFileForMacosArm64Publication \
+            :latex-fonts-opentype:generateMetadataFileForMacosArm64Publication \
             --max-workers=2 \
             --console=plain
 
@@ -192,6 +202,7 @@ jobs:
           ./gradlew \
             :latex-parser:${{ matrix.target }} \
             :latex-renderer:${{ matrix.target }} \
+            :latex-fonts-opentype:${{ matrix.target }} \
             --console=plain
           # 确认关键跨平台测试确实执行，避免源集或运行器配置变化导致漏测。
           python3 - <<'PY'
@@ -202,6 +213,7 @@ jobs:
               "latex-parser": (("NestingDepthTest", 8),),
               "latex-renderer": (("LayoutIdentityTest", 2), ("FontResourceCacheTest", 3),
                                  ("VerticalDelimiterGeometryTest", 2), ("SvgCanvasTest", 1)),
+              "latex-fonts-opentype": (("OpenTypeMathFontTest", 1),),
           }
           for module, classes in required.items():
               reports = [ET.parse(report).getroot() for report in
@@ -224,6 +236,8 @@ jobs:
             latex-parser/build/test-results/${{ matrix.target }}/**
             latex-renderer/build/reports/tests/${{ matrix.target }}/**
             latex-renderer/build/test-results/${{ matrix.target }}/**
+            latex-fonts-opentype/build/reports/tests/${{ matrix.target }}/**
+            latex-fonts-opentype/build/test-results/${{ matrix.target }}/**
           retention-days: 14
 
   # 性能仅报告 GOOD/BAD，不作合入门禁；采样异常仍保留失败步骤、警告和产物。

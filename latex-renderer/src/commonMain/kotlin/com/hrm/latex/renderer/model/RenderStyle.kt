@@ -256,8 +256,8 @@ data class LineBreakingConfig(
  *
  * 影响字号缩放和间距行为：
  * - DISPLAY/TEXT: 全尺寸，MEDIUM/THICK 间距生效
- * - SCRIPT: 0.7x 缩放，仅保留与 Op 相邻的指定薄间距
- * - SCRIPT_SCRIPT: 0.5x 缩放，使用同一紧间距表
+ * - SCRIPT: 字体指定比例（默认 0.7x），仅保留与 Op 相邻的指定薄间距
+ * - SCRIPT_SCRIPT: 字体指定比例（默认 0.5x），使用同一紧间距表
  */
 enum class MathStyle(val scriptLevel: Int) {
     DISPLAY(0),
@@ -271,6 +271,12 @@ enum class MathStyle(val scriptLevel: Int) {
         DISPLAY, TEXT -> 1.0f
         SCRIPT -> MathConstants.SCRIPT_SCALE
         SCRIPT_SCRIPT -> MathConstants.SCRIPT_SCRIPT_SCALE
+    }
+
+    internal fun scaleFactor(provider: MathFontProvider?): Float {
+        if (!isScript) return 1f
+        return provider?.scriptScaleFactor(scriptLevel)?.takeIf { it.isFinite() && it > 0f }
+            ?: scaleFactor()
     }
 
     /** 进入上下标时的样式转换 */
@@ -443,7 +449,7 @@ internal fun RenderContext.textStyle(): TextStyle = cachedTextStyle
 internal fun RenderContext.toScriptStyle(isSubscript: Boolean = false): RenderContext {
     val newStyle = mathStyle.toScript()
     return copy(
-        fontSize = fontSize * (newStyle.scaleFactor() / mathStyle.scaleFactor()),
+        fontSize = fontSize * (newStyle.scaleFactor(mathFontProvider) / mathStyle.scaleFactor(mathFontProvider)),
         mathStyle = newStyle,
         isCramped = isCramped || isSubscript
     )
@@ -455,7 +461,7 @@ internal fun RenderContext.toScriptStyle(isSubscript: Boolean = false): RenderCo
 internal fun RenderContext.toFractionChildStyle(isDenominator: Boolean = false): RenderContext {
     val newStyle = mathStyle.toFractionChild()
     return copy(
-        fontSize = fontSize * (newStyle.scaleFactor() / mathStyle.scaleFactor()),
+        fontSize = fontSize * (newStyle.scaleFactor(mathFontProvider) / mathStyle.scaleFactor(mathFontProvider)),
         mathStyle = newStyle,
         isCramped = isCramped || isDenominator
     )
@@ -467,7 +473,7 @@ internal fun RenderContext.toFractionChildStyle(isDenominator: Boolean = false):
 internal fun RenderContext.toLimitStyle(isLowerLimit: Boolean = false): RenderContext {
     val newStyle = mathStyle.toLimit()
     return copy(
-        fontSize = fontSize * (newStyle.scaleFactor() / mathStyle.scaleFactor()),
+        fontSize = fontSize * (newStyle.scaleFactor(mathFontProvider) / mathStyle.scaleFactor(mathFontProvider)),
         mathStyle = newStyle,
         isCramped = isCramped || isLowerLimit
     )
@@ -623,7 +629,7 @@ internal fun RenderContext.applyMathStyle(mathStyleType: LatexNode.MathStyle.Mat
         LatexNode.MathStyle.MathStyleType.CRAMPED -> mathStyle
     }
 
-    val scaleFactor = newMode.scaleFactor() / mathStyle.scaleFactor()
+    val scaleFactor = newMode.scaleFactor(mathFontProvider) / mathStyle.scaleFactor(mathFontProvider)
 
     return copy(
         fontSize = fontSize * scaleFactor,
@@ -652,5 +658,5 @@ internal fun RenderContext.applyFontSize(sizeType: LatexNode.FontSize.SizeType):
         LatexNode.FontSize.SizeType.HUGE -> 2.074f
         LatexNode.FontSize.SizeType.HUGE_2 -> 2.488f
     }
-    return copy(fontSize = baseFontSize * scale * mathStyle.scaleFactor())
+    return copy(fontSize = baseFontSize * scale * mathStyle.scaleFactor(mathFontProvider))
 }

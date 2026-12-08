@@ -299,7 +299,7 @@ commonMain.dependencies {
 
 字体和 provider 应成对配置，测量、绘制、编辑器及导出复用同一份 `LatexConfig`。Markdown 宿主可直接传递该配置，无需增加特定字体的 Markdown AST 或第二套正文引擎。
 
-本版接入已有布局接口可表达的度量，以及可选的纵向变体／assembly 绘制：Skia 目标使用真实 glyph 路径，自动／手动定界符与展示模式大算子共用准备结果；Android 仍保留既有回退，以维持屏幕与 SVG 绘制契约。根号连接、横向拼装、MathKern／shaping 尚未接入。**未执行构建、测试或真实字体效果验证，不作为完整 OpenType 数学排版支持发布。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
+本版接入核心脚本缩放、根指数位置、无横线分式／stack 度量，以及可选的纵向变体／assembly：Skia 目标使用真实 glyph 路径，定界符与展示模式大算子共用准备结果；非 KaTeX 重音使用实际字形的附着点和墨迹边界。Android 仍保留既有字形回退，以维持屏幕与 SVG 绘制契约。根号连接、横向拼装、MathKern／shaping 尚未接入。**这不是完整 OpenType 数学排版支持，编译、测试覆盖和真实字体验收需按平台分别确认。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
 
 ### 主题配置
 

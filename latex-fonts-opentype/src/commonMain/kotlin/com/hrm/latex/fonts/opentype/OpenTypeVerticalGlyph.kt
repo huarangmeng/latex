@@ -22,8 +22,6 @@
 
 package com.hrm.latex.fonts.opentype
 
-import kotlin.math.max
-
 import com.hrm.latex.renderer.font.MathGlyphLayout
 
 internal fun OpenTypeMathFont.stretchVerticalGlyph(
@@ -76,8 +74,7 @@ internal fun planVerticalGlyphAssembly(
     val parts = assembly.parts
     if (!minimumHeight.isFinite() || minimumHeight < 0.0 || minConnectorOverlap < 0 ||
         parts.isEmpty() || parts.size > MAX_ASSEMBLY_PARTS || parts.any {
-            it.fullAdvance < 0 || it.startConnectorLength !in 0..it.fullAdvance ||
-                it.endConnectorLength !in 0..it.fullAdvance
+            it.fullAdvance < 0 || it.startConnectorLength < 0 || it.endConnectorLength < 0
         }
     ) return null
     val extenderCount = parts.count { it.isExtender }
@@ -97,7 +94,13 @@ internal fun planVerticalGlyphAssembly(
         val maximumAdvance = fullAdvance - minConnectorOverlap.toDouble() * (count - 1)
         var valid = true
         for (index in maxOverlaps.indices) {
-            val overlap = minOf(expanded[index].endConnectorLength, expanded[index + 1].startConnectorLength)
+            val lower = expanded[index]
+            val upper = expanded[index + 1]
+            // connector 可以超出自身 advance；限制实际重叠，避免相邻 part 倒退或反向覆盖。
+            val overlap = minOf(
+                lower.endConnectorLength, upper.startConnectorLength,
+                minOf(lower.fullAdvance, upper.fullAdvance)
+            )
             if (overlap < minConnectorOverlap) {
                 valid = false
                 break

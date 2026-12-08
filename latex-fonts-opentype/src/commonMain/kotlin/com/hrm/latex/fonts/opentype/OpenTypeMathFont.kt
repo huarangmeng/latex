@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
+import com.hrm.latex.renderer.font.RadicalDegreeMetrics
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.fonts.opentype.OpenTypeMathConstant.*
@@ -156,6 +157,11 @@ class OpenTypeMathFont(bytes: ByteArray) {
             override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =
                 font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, minimumHeightPx)
             override fun displayOperatorMinHeight(fontSizePx: Float) = scale(constants.displayOperatorMinHeight, fontSizePx)
+            override fun scriptScaleFactor(scriptLevel: Int): Float = when {
+                scriptLevel <= 0 -> 1f
+                scriptLevel == 1 -> constants.scriptPercentScaleDown / 100f
+                else -> constants.scriptScriptPercentScaleDown / 100f
+            }.takeIf { it > 0f } ?: delegate.scriptScaleFactor(scriptLevel)
             override fun axisHeight(fontSizePx: Float) = metric(AXIS_HEIGHT, fontSizePx)
             override fun fractionRuleThickness(fontSizePx: Float) = metric(FRACTION_RULE_THICKNESS, fontSizePx)
             override fun fractionNumeratorDisplayGap(fontSizePx: Float) = metric(FRACTION_NUM_DISPLAY_STYLE_GAP_MIN, fontSizePx)
@@ -170,10 +176,18 @@ class OpenTypeMathFont(bytes: ByteArray) {
                     else -> STACK_TOP_SHIFT_UP
                 }, fontSizePx,
             )
-            // shortcut: renderer 未传 hasRule；接口能区分无横线 stack 后再采用 stackBottomShiftDown。
-            override fun fractionDenominatorShiftDown(fontSizePx: Float, displayStyle: Boolean) = metric(
-                if (displayStyle) FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN else FRACTION_DENOMINATOR_SHIFT_DOWN,
-                fontSizePx,
+            override fun fractionDenominatorShiftDown(fontSizePx: Float, displayStyle: Boolean) =
+                fractionDenominatorShiftDown(fontSizePx, displayStyle, hasRule = true)
+            override fun fractionDenominatorShiftDown(fontSizePx: Float, displayStyle: Boolean, hasRule: Boolean) = metric(
+                when {
+                    hasRule && displayStyle -> FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN
+                    hasRule -> FRACTION_DENOMINATOR_SHIFT_DOWN
+                    displayStyle -> STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN
+                    else -> STACK_BOTTOM_SHIFT_DOWN
+                }, fontSizePx,
+            )
+            override fun stackGapMin(fontSizePx: Float, displayStyle: Boolean) = metric(
+                if (displayStyle) STACK_DISPLAY_STYLE_GAP_MIN else STACK_GAP_MIN, fontSizePx,
             )
             override fun superscriptShiftUp(fontSizePx: Float) = metric(SUPERSCRIPT_SHIFT_UP, fontSizePx)
             override fun superscriptShiftUp(fontSizePx: Float, displayStyle: Boolean, crampedStyle: Boolean) =
@@ -182,12 +196,19 @@ class OpenTypeMathFont(bytes: ByteArray) {
             override fun subscriptShiftDown(fontSizePx: Float, hasSuperscript: Boolean) = subscriptShiftDown(fontSizePx)
             override fun superscriptDrop(fontSizePx: Float) = metric(SUPERSCRIPT_BASELINE_DROP_MAX, fontSizePx)
             override fun subscriptDrop(fontSizePx: Float) = metric(SUBSCRIPT_BASELINE_DROP_MIN, fontSizePx)
+            override fun superscriptDrop(baseFontSizePx: Float, scriptFontSizePx: Float) = superscriptDrop(baseFontSizePx)
+            override fun subscriptDrop(baseFontSizePx: Float, scriptFontSizePx: Float) = subscriptDrop(baseFontSizePx)
             override fun xHeight(fontSizePx: Float) = xHeightUnits?.let { scale(it, fontSizePx) } ?: delegate.xHeight(fontSizePx)
             override fun spaceAfterScript(fontSizePx: Float) = metric(SPACE_AFTER_SCRIPT, fontSizePx)
             override fun subSuperscriptGapMin(fontSizePx: Float) = metric(SUB_SUPERSCRIPT_GAP_MIN, fontSizePx)
             override fun radicalDisplayVerticalGap(fontSizePx: Float) = metric(RADICAL_DISPLAY_STYLE_VERTICAL_GAP, fontSizePx)
             override fun radicalVerticalGap(fontSizePx: Float) = metric(RADICAL_VERTICAL_GAP, fontSizePx)
             override fun radicalRuleThickness(fontSizePx: Float) = metric(RADICAL_RULE_THICKNESS, fontSizePx)
+            override fun radicalDegreeMetrics(fontSizePx: Float) = RadicalDegreeMetrics(
+                bottomRaiseRatio = constants.radicalDegreeBottomRaisePercent / 100f,
+                kernBeforePx = metric(RADICAL_KERN_BEFORE_DEGREE, fontSizePx),
+                kernAfterPx = metric(RADICAL_KERN_AFTER_DEGREE, fontSizePx),
+            )
             override fun upperLimitGap(fontSizePx: Float, limitDepthPx: Float) = maxOf(
                 metric(UPPER_LIMIT_GAP_MIN, fontSizePx), metric(UPPER_LIMIT_BASELINE_RISE_MIN, fontSizePx) - limitDepthPx,
             )

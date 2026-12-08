@@ -122,10 +122,10 @@ internal class BigOperatorMeasurer : NodeMeasurer {
                 else -> InkFontCategory.EXTENSION
             }
             val baseFontBytes = when {
-                isNamedOperator -> context.fontFamilies?.mainBytes
-                    ?: provider?.fontBytes(MathFontRole.ROMAN)
-                isSmallIntegral -> context.fontFamilies?.mainBytes
-                    ?: provider?.fontBytes(MathFontRole.ROMAN)
+                isNamedOperator -> provider?.fontBytes(MathFontRole.ROMAN)
+                    ?: context.fontFamilies?.mainBytes
+                isSmallIntegral -> provider?.fontBytes(MathFontRole.LARGE_OPERATOR)
+                    ?: context.fontFamilies?.mainBytes
                 useKaTeXSizeFont && context.mathStyle == MathStyle.DISPLAY ->
                     context.fontFamilies?.size2Bytes
                 useKaTeXSizeFont -> context.fontFamilies?.size1Bytes
@@ -344,10 +344,10 @@ internal class BigOperatorMeasurer : NodeMeasurer {
         val baseDepth = opGlyphDrawY + glyphVisualPart
 
         var superShift = if (superLayout != null) {
-            baseHeight - (provider?.superscriptDrop(scriptFontSizePx) ?: 0f)
+            baseHeight - (provider?.superscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
         } else 0f
         var subShift = if (subLayout != null) {
-            baseDepth + (provider?.subscriptDrop(scriptFontSizePx) ?: 0f)
+            baseDepth + (provider?.subscriptDrop(fontSizePx, scriptFontSizePx) ?: 0f)
         } else 0f
 
         if (superLayout != null) {
