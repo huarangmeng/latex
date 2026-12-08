@@ -26,7 +26,12 @@ trap cleanup EXIT
 "$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" wait-for-device
 booted=false
 for ((attempt=0; attempt<180; attempt++)); do
-    if [[ "$("$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then
+    boot_complete="$("$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r')"
+    decrypt_state="$("$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell getprop vold.decrypt | tr -d '\r')"
+    # API 23 may report boot completion in the temporary encryption framework before /data is mounted.
+    data_mount="$("$sdk/platform-tools/adb" -s "$ANDROID_SERIAL" shell mount | tr -d '\r')"
+    if [[ "$boot_complete" == 1 && ( -z "$decrypt_state" || "$decrypt_state" == trigger_restart_framework ) ]] &&
+        ! grep -Eq '^tmpfs /data ' <<<"$data_mount"; then
         booted=true
         break
     fi
