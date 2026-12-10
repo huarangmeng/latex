@@ -22,6 +22,8 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.asComposePath
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
@@ -52,8 +54,8 @@ actual fun measureGlyphBounds(
     }
 }
 
-internal actual fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk? = try {
-    glyphTypefaceCache.measure(text, fontSizePx, fontBytes, includeInlineInk = true)?.inlineInk
+internal actual fun prepareBundledGlyphOutline(text: String, fontSizePx: Float, fontBytes: ByteArray): BundledGlyphOutline? = try {
+    glyphTypefaceCache.measure(text, fontSizePx, fontBytes, prepareOutline = true)?.outline
 } catch (_: Exception) {
     null
 }
@@ -74,7 +76,7 @@ internal class GlyphTypefaceCache(
     private val typefaces = LinkedHashMap<ByteArray, Typeface>(16, 0.75f, true)
 
     @Synchronized
-    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray, includeInlineInk: Boolean = false): GlyphBounds? {
+    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray, prepareOutline: Boolean = false): GlyphBounds? {
         if (text.isEmpty() || text.hasLoneSurrogate()) return null
         val typeface = typefaces[fontBytes] ?: (createTypeface(fontBytes) ?: return null).also {
             typefaces[fontBytes] = it
@@ -110,9 +112,12 @@ internal class GlyphTypefaceCache(
             val descentPx = maxBottom.coerceAtLeast(0f)
             val inkWidth = font.measureTextWidth(text)
             GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom).also { bounds ->
-                if (includeInlineInk) {
-                    val rect = font.measureText(text)
-                    bounds.inlineInk = GlyphInlineInk(rect.left, rect.right, inkWidth)
+                if (prepareOutline) {
+                    glyphIds.singleOrNull()?.let { font.getPath(it) }?.let { path ->
+                        val ink = path.computeTightBounds()
+                        if (ink.isEmpty) path.close() else bounds.outline = BundledGlyphOutline(path.asComposePath(),
+                            ComposeRect(ink.left, ink.top, ink.right, ink.bottom), inkWidth)
+                    }
                 }
             }
         }

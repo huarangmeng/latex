@@ -22,6 +22,8 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.asComposePath
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -51,16 +53,16 @@ actual fun measureGlyphBounds(
     fontSizePx: Float,
     fontBytes: ByteArray,
     fontWeightValue: Int
-): GlyphBounds? = measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = false)
+): GlyphBounds? = measureNativeGlyphBounds(text, fontSizePx, fontBytes, prepareOutline = false)
 
-internal actual fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk? =
-    measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = true)?.inlineInk
+internal actual fun prepareBundledGlyphOutline(text: String, fontSizePx: Float, fontBytes: ByteArray): BundledGlyphOutline? =
+    measureNativeGlyphBounds(text, fontSizePx, fontBytes, prepareOutline = true)?.outline
 
 private fun measureNativeGlyphBounds(
     text: String,
     fontSizePx: Float,
     fontBytes: ByteArray,
-    includeInlineInk: Boolean,
+    prepareOutline: Boolean,
 ): GlyphBounds? {
     if (text.isEmpty()) return null
     val typeface = GlyphTypefaceCache.get(fontBytes) ?: return null
@@ -82,8 +84,15 @@ private fun measureNativeGlyphBounds(
         val inkWidth = rect.width().toFloat().coerceAtLeast(0f)
 
         GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = rect.top.toFloat(), inkBottomPx = rect.bottom.toFloat()).also { bounds ->
-            if (includeInlineInk) {
-                bounds.inlineInk = GlyphInlineInk(rect.left.toFloat(), rect.right.toFloat(), paint.measureText(text))
+            if (prepareOutline && text.length == 1) {
+                val nativePath = android.graphics.Path()
+                paint.getTextPath(text, 0, 1, 0f, 0f, nativePath)
+                if (!nativePath.isEmpty) {
+                    val ink = android.graphics.RectF()
+                    nativePath.computeBounds(ink, true)
+                    bounds.outline = BundledGlyphOutline(nativePath.asComposePath(),
+                        ComposeRect(ink.left, ink.top, ink.right, ink.bottom), paint.measureText(text))
+                }
             }
         }
     } catch (e: Exception) {
