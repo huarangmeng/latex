@@ -28,6 +28,7 @@ internal const val stixFontFile = "STIXTwoMath-Regular.otf"
 internal const val stixDisplaySumGlyph = 1647
 internal const val displaySumSample = "{\\textstyle\\sum}+{\\displaystyle\\sum}"
 internal const val diagramSample = "\\begin{CD} A @>f>g> B \\\\ @VaVbV @AcAdA \\\\ C @= D \\end{CD}"
+internal val diagramArrowSamples = listOf("""\begin{CD}\\@VVV\end{CD}""", """\begin{CD}\\@AAA\end{CD}""")
 internal val realFontFiles = listOf("NewCMMath-Regular.otf", stixFontFile)
 
 /** A real source spy must retain the optional run capability rather than force the fallback. */
@@ -242,6 +243,16 @@ internal fun assertOverarrowGap(image: ImageBitmap) {
     }
     val gaps = rows.zipWithNext().count { (above, below) -> below > above + 1 }
     assertEquals(1, gaps, "The arrow and ABC must form separate ink bands, not touching outlines")
+}
+
+/** A standalone vertical arrow has no hole across its shaft. */
+internal fun assertContinuousVerticalInk(image: ImageBitmap) {
+    val pixels = image.pixels()
+    val rows = (0 until image.height).filter { y ->
+        (0 until image.width).any { x -> (pixels[y * image.width + x] ushr 24) > 64 }
+    }
+    assertTrue(rows.size > 8, "Expected a visible vertical arrow")
+    assertEquals(rows.last() - rows.first() + 1, rows.size, "A fixed-size arrow must have no empty row through its shaft")
 }
 
 /** Pixel agreement includes missing sections, not just nonempty or similarly sized output. */

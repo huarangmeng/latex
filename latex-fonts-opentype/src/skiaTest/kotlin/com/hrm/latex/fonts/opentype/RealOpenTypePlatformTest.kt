@@ -117,6 +117,11 @@ class RealOpenTypePlatformTest {
                 mathFontProvider = source.font.provider(family, fallback, spy),
             )
             withExporter(config) { exporter ->
+                if (name == stixFontFile) for (formula in diagramArrowSamples) {
+                    val png = assertNotNull(exporter.export(formula, config,
+                        ExportConfig(scale = 1f, format = ImageFormat.PNG, transparentBackground = true)))
+                    assertContinuousVerticalInk(png.imageBitmap)
+                }
                 val formulas = buildList {
                     add("\\mathrm{ABC}")
                     add("\\overrightarrow{\\mathrm{ABC}}")

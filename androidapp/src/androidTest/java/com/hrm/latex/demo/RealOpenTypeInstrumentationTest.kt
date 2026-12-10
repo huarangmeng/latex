@@ -22,12 +22,14 @@ import com.hrm.latex.fonts.opentype.OpenTypeMathFont
 import com.hrm.latex.fonts.opentype.OpenTypeMathRunSource
 import com.hrm.latex.fonts.opentype.RecordingGlyphSource
 import com.hrm.latex.fonts.opentype.assertCacheAndClose
+import com.hrm.latex.fonts.opentype.assertContinuousVerticalInk
 import com.hrm.latex.fonts.opentype.assertMatchingInk
 import com.hrm.latex.fonts.opentype.assertOverarrowGap
 import com.hrm.latex.fonts.opentype.assertRealDisplaySum
 import com.hrm.latex.fonts.opentype.assertRealGlyphsAndMathKern
 import com.hrm.latex.fonts.opentype.assertRealMathRuns
 import com.hrm.latex.fonts.opentype.assertRealVariantsAndAssembly
+import com.hrm.latex.fonts.opentype.diagramArrowSamples
 import com.hrm.latex.fonts.opentype.diagramSample
 import com.hrm.latex.fonts.opentype.displaySumSample
 import com.hrm.latex.fonts.opentype.realFontFiles
@@ -149,6 +151,11 @@ class RealOpenTypeInstrumentationTest {
     }
 
     private fun assertExports(ready: Ready) {
+        if (ready.fixture.name == stixFontFile) for (formula in diagramArrowSamples) {
+            val png = assertNotNull(ready.exporter.export(formula, ready.config,
+                ExportConfig(scale = 1f, format = ImageFormat.PNG, transparentBackground = true)))
+            assertContinuousVerticalInk(png.imageBitmap)
+        }
         val output = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
             "opentype-evidence").apply { mkdirs() }
         val formulas = listOf("\\mathrm{ABC}", "\\overrightarrow{\\mathrm{ABC}}",

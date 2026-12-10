@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -20,8 +22,10 @@ import com.hrm.latex.parser.model.LatexNode.DiagramConnector
 import com.hrm.latex.parser.model.LatexNode.DiagramConnector.Kind
 import com.hrm.latex.renderer.editor.CursorCalculator
 import com.hrm.latex.renderer.font.MathFontProvider
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
 import com.hrm.latex.renderer.font.MathHorizontalGlyphLayout
+import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.font.katexMathFontProvider
 import com.hrm.latex.renderer.font.loadKatexFonts
 import com.hrm.latex.renderer.model.RenderContext
@@ -134,7 +138,7 @@ class CommutativeDiagramLayoutTest {
     @Test
     fun mathProviderGetsStrictHorizontalWidthAndFixedBigVerticalTargetInActiveStyle() {
         val horizontal = mutableListOf<Triple<Int, Float, Float>>()
-        val vertical = mutableListOf<Triple<Int, Float, Float>>()
+        val vertical = mutableListOf<Pair<String, Float>>()
         val glyphDraws = mutableListOf<Offset>()
         val provider = object : MathFontProvider by katexMathFontProvider(fonts) {
             override fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout {
@@ -145,9 +149,18 @@ class CommutativeDiagramLayoutTest {
                 }
             }
 
-            override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout {
-                vertical += Triple(codePoint, fontSizePx, minimumHeightPx)
-                return MathGlyphLayout(10f, minimumHeightPx, minimumHeightPx / 2f) { _, _, _ -> }
+            override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout =
+                error("CD vertical arrows must not request an assembly")
+
+            override fun prepareSingleGlyph(
+                text: String, role: MathFontRole, fontSizePx: Float, fontWeight: FontWeight?, fontStyle: FontStyle?,
+            ): MathSingleGlyph? {
+                if (role == MathFontRole.DELIMITER) {
+                    assertEquals(FontWeight.Normal, fontWeight)
+                    assertEquals(FontStyle.Normal, fontStyle)
+                    vertical += text to fontSizePx
+                }
+                return null
             }
         }
         val density = Density(1f, fontScale = 1.6f)
@@ -160,7 +173,7 @@ class CommutativeDiagramLayoutTest {
             measure(DiagramConnector(Kind.UP, side, label), script, density)
         }
         assertEquals(listOf(Triple(0x2190, em, 4f * em), Triple(0x2192, em, 30f)), horizontal)
-        assertEquals(List(2) { Triple(0x2191, em, 1.8f * em) }, vertical)
+        assertEquals(List(2) { "↑" to 1.8f * em }, vertical)
         assertEquals(30f, short.width, 0.01f)
         assertTrue(ink(short).isNotEmpty(), "An undersized variant must use the vector fallback")
         assertTrue(glyphDraws.isEmpty())

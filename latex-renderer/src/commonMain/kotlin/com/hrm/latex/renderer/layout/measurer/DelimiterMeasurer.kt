@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.utils.DelimiterRenderer
@@ -202,26 +203,40 @@ internal class DelimiterMeasurer : NodeMeasurer {
         context: RenderContext,
         measurer: TextMeasurer,
         density: Density,
-        scaleFallbackGlyph: Boolean = false
+        fixedGlyph: Boolean = false
     ): NodeLayout {
         val fontSizePx = with(density) { context.fontSize.toPx() }
         val axisHeight = LayoutUtils.getAxisHeight(density, context, measurer)
-        DelimiterRenderer.measureConstructed(
-            delimiter = delimiter,
-            context = context,
-            measurer = measurer,
-            targetHeight = fontSizePx * scaleFactor,
-            density = density
-        )?.let { return centerOnAxis(it, axisHeight) }
+        if (fixedGlyph) {
+            context.mathFontProvider?.prepareSingleGlyph(
+                delimiter, MathFontRole.DELIMITER, fontSizePx * scaleFactor, FontWeight.Normal, FontStyle.Normal,
+            )?.let { glyph ->
+                val ink = glyph.inkBoundsPx
+                if (!ink.isEmpty) {
+                    val inset = -minOf(0f, ink.left)
+                    return NodeLayout(inset + maxOf(glyph.advancePx, ink.right), ink.height, ink.height / 2f + axisHeight) { x, y ->
+                        glyph.draw(this, context.color, x + inset, y - ink.top)
+                    }
+                }
+            }
+        } else {
+            DelimiterRenderer.measureConstructed(
+                delimiter = delimiter,
+                context = context,
+                measurer = measurer,
+                targetHeight = fontSizePx * scaleFactor,
+                density = density
+            )?.let { return centerOnAxis(it, axisHeight) }
+        }
 
         val glyph = FontResolver.resolveDelimiterGlyph(delimiter, context.fontFamilies)
 
-        // Size2 has no standalone vertical arrows; CD uses a fixed-size Main glyph if no variant is prepared.
-        val sizeLevel = if (scaleFallbackGlyph) 1f else scaleFactor
+        // KaTeX Size2 has no standalone vertical arrows; use Main at the requested fixed size.
+        val sizeLevel = if (fixedGlyph) 1f else scaleFactor
         val fontFamily = FontResolver.manualDelimiterFont(context.fontFamilies, sizeLevel)
             ?: context.fontFamily
         val delimiterStyle = context.copy(
-            fontSize = if (scaleFallbackGlyph) context.fontSize * scaleFactor else context.fontSize,
+            fontSize = if (fixedGlyph) context.fontSize * scaleFactor else context.fontSize,
             fontStyle = FontStyle.Normal,
             fontFamily = fontFamily,
             fontWeight = FontWeight.Normal

@@ -191,6 +191,13 @@ class OpenTypeMathFont(bytes: ByteArray) {
             ): MathSingleGlyph? {
                 val scalar = lastCodePointOrNull(text) ?: return null
                 if (text.length != if (scalar > 0xffff) 2 else 1) return null
+                if (role == MathFontRole.DELIMITER) {
+                    if ((fontWeight != null && fontWeight != FontWeight.Normal) ||
+                        (fontStyle != null && fontStyle != FontStyle.Normal) ||
+                        !fontSizePx.isFinite() || fontSizePx <= 0f || !isSupportedMathRun(text)
+                    ) return null
+                    return glyphs?.prepareSingleGlyph(text, fontSizePx)
+                }
                 return prepareMathRun(text, role, fontSizePx, fontWeight, fontStyle)?.singleGlyph
             }
 

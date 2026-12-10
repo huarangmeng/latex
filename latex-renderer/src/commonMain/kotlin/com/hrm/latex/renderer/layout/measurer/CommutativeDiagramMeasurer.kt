@@ -88,8 +88,9 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
                 Kind.DOWN -> "↓"
                 else -> "‖"
             }
-            // AMS uses a fixed \Big glyph; neither labels nor the final row height resize it.
-            val shaft = delimiters.measureManualSizedDelimiter(delimiter, 1.8f, context, measurer, density, scaleFallbackGlyph = true)
+            // AMS uses a fixed \Big glyph, not an arrow assembled to meet an ink-height threshold.
+            val shaft = delimiters.measureManualSizedDelimiter(delimiter, 1.8f, context, measurer, density,
+                fixedGlyph = kind != Kind.VERTICAL_EQUAL)
             return placeVertical(shaft, first, second, labelGap)
         }
 
