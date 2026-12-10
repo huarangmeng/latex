@@ -50,7 +50,14 @@ class GlyphBounds(
         this(ascentPx, descentPx, inkWidth, -ascentPx, descentPx)
 
     val inkHeight: Float get() = ascentPx + descentPx
+
+    internal var inlineInk: GlyphInlineInk? = null
 }
+
+/** 同一字形的横向墨迹与推进宽度；不同于 Compose 的行框宽度。 */
+internal data class GlyphInlineInk(val left: Float, val right: Float, val advance: Float)
+
+internal expect fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk?
 
 /**
  * 使用平台原生 API 测量字形的精确墨水边界。

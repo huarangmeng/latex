@@ -48,6 +48,16 @@ actual fun measureGlyphBounds(
     fontSizePx: Float,
     fontBytes: ByteArray,
     fontWeightValue: Int
+): GlyphBounds? = measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = false)
+
+internal actual fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk? =
+    measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = true)?.inlineInk
+
+private fun measureNativeGlyphBounds(
+    text: String,
+    fontSizePx: Float,
+    fontBytes: ByteArray,
+    includeInlineInk: Boolean,
 ): GlyphBounds? {
     if (text.isEmpty() || text.hasLoneSurrogate()) return null
 
@@ -79,7 +89,12 @@ actual fun measureGlyphBounds(
                     val descentPx = maxBottom.coerceAtLeast(0f)
                     val inkWidth = font.measureTextWidth(text)
 
-                    GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom)
+                    GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom).also { bounds ->
+                        if (includeInlineInk) {
+                            val rect = font.measureText(text)
+                            bounds.inlineInk = GlyphInlineInk(rect.left, rect.right, inkWidth)
+                        }
+                    }
                 }
             }
         } finally {

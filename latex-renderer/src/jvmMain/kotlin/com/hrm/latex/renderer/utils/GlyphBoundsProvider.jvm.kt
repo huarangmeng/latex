@@ -52,6 +52,12 @@ actual fun measureGlyphBounds(
     }
 }
 
+internal actual fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk? = try {
+    glyphTypefaceCache.measure(text, fontSizePx, fontBytes, includeInlineInk = true)?.inlineInk
+} catch (_: Exception) {
+    null
+}
+
 /**
  * JVM 数组的 equals/hashCode 按身份比较，不扫描字体内容。
  * 字体字节在缓存存续期间必须保持不变；字号属于临时 Font，无需为每个字号保留 Typeface。
@@ -68,7 +74,7 @@ internal class GlyphTypefaceCache(
     private val typefaces = LinkedHashMap<ByteArray, Typeface>(16, 0.75f, true)
 
     @Synchronized
-    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphBounds? {
+    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray, includeInlineInk: Boolean = false): GlyphBounds? {
         if (text.isEmpty() || text.hasLoneSurrogate()) return null
         val typeface = typefaces[fontBytes] ?: (createTypeface(fontBytes) ?: return null).also {
             typefaces[fontBytes] = it
@@ -103,7 +109,12 @@ internal class GlyphTypefaceCache(
             val ascentPx = (-minTop).coerceAtLeast(0f)
             val descentPx = maxBottom.coerceAtLeast(0f)
             val inkWidth = font.measureTextWidth(text)
-            GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom)
+            GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom).also { bounds ->
+                if (includeInlineInk) {
+                    val rect = font.measureText(text)
+                    bounds.inlineInk = GlyphInlineInk(rect.left, rect.right, inkWidth)
+                }
+            }
         }
     }
 

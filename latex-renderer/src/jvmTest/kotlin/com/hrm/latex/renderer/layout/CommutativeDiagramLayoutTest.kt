@@ -100,9 +100,12 @@ class CommutativeDiagramLayoutTest {
         val outside = ink.filterNot { it.x >= -1f && it.y >= -1f && it.x <= layout.width && it.y <= layout.height }
         assertTrue(outside.isEmpty(), if (outside.isEmpty()) null else buildString {
             append("Grid ${layout.width} × ${layout.height}: ${outside.take(12)}")
-            for (child in layout.childPlacements.filter { box -> outside.any { it.x in box.x..(box.x + box.layout.width) } }) {
+            for (child in layout.childPlacements.filter { box -> outside.any {
+                it.x in (box.x - 5f)..(box.x + box.layout.width + 5f) && it.y in (box.y - 5f)..(box.y + box.layout.height + 5f)
+            } }) {
                 val bounds = ink(child.layout)
-                append("; ${child.node} at (${child.x}, ${child.y}), ink top ${bounds.minOfOrNull { it.y }}")
+                append("; ${child.node} at (${child.x}, ${child.y}), kept ${child.layout.width} × ${child.layout.height}")
+                append(", ink right ${bounds.maxOfOrNull { it.x }}, top ${bounds.minOfOrNull { it.y }}")
             }
         })
     }

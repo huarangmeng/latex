@@ -48,6 +48,7 @@ import com.hrm.latex.renderer.utils.FontResolver
 import com.hrm.latex.renderer.utils.InkBoundsEstimator
 import com.hrm.latex.renderer.utils.MathConstants
 import com.hrm.latex.renderer.utils.MathFontUtils
+import com.hrm.latex.renderer.utils.measureGlyphInlineInk
 import com.hrm.latex.renderer.utils.parseDimension
 import com.hrm.latex.renderer.utils.spaceWidthPx
 import kotlin.math.max
@@ -427,10 +428,19 @@ internal class TextContentMeasurer : NodeMeasurer {
         val result = measurer.measure(AnnotatedString(text), context.textStyle())
         val baseWidth = result.size.width.toFloat()
         // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
-        val precise = fontBytes?.takeUnless {
-            context.layoutHints.keepTextLineBox || provider?.usesKaTeXSizeFonts == false ||
-                (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
-        }?.let {
+        val rawFont = fontBytes?.takeUnless {
+            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
+        }
+        val keepLineBox = context.layoutHints.keepTextLineBox
+        val inlineInk = if (keepLineBox && rawFont != null && context.fontFamilies?.hasBundledTextMetrics == true) {
+            measureGlyphInlineInk(text, fontSizePx, rawFont)
+        } else null
+        val originX = -minOf(0f, inlineInk?.left ?: 0f)
+        val width = if (keepLineBox) {
+            val trailingInk = inlineInk?.let { maxOf(it.right, baseWidth + it.right - it.advance) } ?: baseWidth
+            originX + maxOf(baseWidth, baseWidth + italicCorrection, trailingInk)
+        } else baseWidth + italicCorrection
+        val precise = rawFont?.takeUnless { keepLineBox }?.let {
             InkBoundsEstimator.measurePrecise(
                 text = text,
                 fontSizePx = fontSizePx,
@@ -451,13 +461,13 @@ internal class TextContentMeasurer : NodeMeasurer {
         } else null
 
         return NodeLayout(
-            width = baseWidth + italicCorrection,
+            width = width,
             height = height,
             baseline = baseline,
             italicCorrection = italicCorrection,
             topAccentAttachment = topAccentAttachment
         ) { x, y ->
-            drawText(result, topLeft = Offset(x, y - topOffset))
+            drawText(result, topLeft = Offset(x + originX, y - topOffset))
         }
     }
 

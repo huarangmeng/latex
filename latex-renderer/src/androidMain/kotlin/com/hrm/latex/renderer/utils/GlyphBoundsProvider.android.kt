@@ -51,6 +51,16 @@ actual fun measureGlyphBounds(
     fontSizePx: Float,
     fontBytes: ByteArray,
     fontWeightValue: Int
+): GlyphBounds? = measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = false)
+
+internal actual fun measureGlyphInlineInk(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphInlineInk? =
+    measureNativeGlyphBounds(text, fontSizePx, fontBytes, includeInlineInk = true)?.inlineInk
+
+private fun measureNativeGlyphBounds(
+    text: String,
+    fontSizePx: Float,
+    fontBytes: ByteArray,
+    includeInlineInk: Boolean,
 ): GlyphBounds? {
     if (text.isEmpty()) return null
     val typeface = GlyphTypefaceCache.get(fontBytes) ?: return null
@@ -71,7 +81,11 @@ actual fun measureGlyphBounds(
         val descentPx = rect.bottom.toFloat().coerceAtLeast(0f)
         val inkWidth = rect.width().toFloat().coerceAtLeast(0f)
 
-        GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = rect.top.toFloat(), inkBottomPx = rect.bottom.toFloat())
+        GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = rect.top.toFloat(), inkBottomPx = rect.bottom.toFloat()).also { bounds ->
+            if (includeInlineInk) {
+                bounds.inlineInk = GlyphInlineInk(rect.left.toFloat(), rect.right.toFloat(), paint.measureText(text))
+            }
+        }
     } catch (e: Exception) {
         null
     }
