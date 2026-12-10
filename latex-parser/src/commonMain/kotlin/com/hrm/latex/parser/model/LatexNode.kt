@@ -23,6 +23,7 @@
 
 package com.hrm.latex.parser.model
 
+import com.hrm.latex.parser.visitor.CommutativeDiagramVisitor
 import com.hrm.latex.parser.visitor.LatexVisitor
 import com.hrm.latex.parser.tokenizer.LatexToken
 import kotlin.js.JsName
@@ -341,6 +342,42 @@ sealed class LatexNode {
             copy(rows = rebuildRows(rows, newChildren))
 
         override fun <T> accept(visitor: LatexVisitor<T>) = visitor.visitMatrix(this)
+    }
+
+    /** Even rows contain objects and horizontal edges; odd rows contain vertical edges and gaps. */
+    data class CommutativeDiagram(
+        val rows: List<List<LatexNode>>,
+        override val sourceRange: SourceRange? = null,
+    ) : LatexNode() {
+        override fun children() = rows.flatten()
+        override fun withSourceRange(range: SourceRange) = copy(sourceRange = range)
+        override fun withChildren(newChildren: List<LatexNode>) = copy(rows = rebuildRows(rows, newChildren))
+        override fun <T> accept(visitor: LatexVisitor<T>): T = when (visitor) {
+            is CommutativeDiagramVisitor<T> -> visitor.visitCommutativeDiagram(this)
+            else -> visitor.visitGroup(Group(children(), sourceRange))
+        }
+    }
+
+    /** Labels are above/below for horizontal edges and left/right for vertical edges. */
+    data class DiagramConnector(
+        val kind: Kind,
+        val firstLabel: LatexNode?,
+        val secondLabel: LatexNode?,
+        val minWidth: String = "2.5pc",
+        override val sourceRange: SourceRange? = null,
+    ) : LatexNode() {
+        enum class Kind { RIGHT, LEFT, UP, DOWN, HORIZONTAL_EQUAL, VERTICAL_EQUAL, NONE }
+
+        override fun children() = listOfNotNull(firstLabel, secondLabel)
+        override fun withSourceRange(range: SourceRange) = copy(sourceRange = range)
+        override fun withChildren(newChildren: List<LatexNode>) = copy(
+            firstLabel = if (firstLabel == null) null else newChildren.first(),
+            secondLabel = if (secondLabel == null) null else newChildren.last(),
+        )
+        override fun <T> accept(visitor: LatexVisitor<T>): T = when (visitor) {
+            is CommutativeDiagramVisitor<T> -> visitor.visitDiagramConnector(this)
+            else -> visitor.visitGroup(Group(children(), sourceRange))
+        }
     }
 
     /**

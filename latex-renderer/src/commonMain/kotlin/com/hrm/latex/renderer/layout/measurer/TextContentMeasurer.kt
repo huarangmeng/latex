@@ -428,7 +428,8 @@ internal class TextContentMeasurer : NodeMeasurer {
         val baseWidth = result.size.width.toFloat()
         // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
         val precise = fontBytes?.takeUnless {
-            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
+            context.layoutHints.keepTextLineBox || provider?.usesKaTeXSizeFonts == false ||
+                (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
         }?.let {
             InkBoundsEstimator.measurePrecise(
                 text = text,

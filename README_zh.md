@@ -134,13 +134,14 @@
 </details>
 
 <details>
-<summary><b>环境（21）</b> — 对齐、分段、矩阵、表格</summary>
+<summary><b>环境</b> — 对齐、分段、矩阵、表格及 AMS 交换图</summary>
 
 - **公式环境**：`equation(*)`, `displaymath`
 - **对齐环境**：`align(*)`, `aligned`, `flalign(*)`, `alignat(*)`, `alignedat`
 - **居中环境**：`gather(*)`, `gathered`
 - **分段函数**：`cases`, `dcases`（displaystyle）, `rcases`（右花括号）及星号形式
 - **多行/分割**：`split`, `multline(*)`
+- **交换图**：AMS `CD` 矩形交换图，支持四向箭头、每边两个标签、双线、空连接及带作用域的 `\minCDarrowwidth`。不包含 `tikz-cd`。
 - **其他**：`eqnarray(*)`, `subequations`, `tabular`（l/c/r 列对齐）
 - **行控制与编号**：`\\`, `\cr`, `\intertext`, `\shortintertext`, `\notag`, `\nonumber`, `\tag`/`\tag*`, `\label`/`\ref`/`\eqref`
 

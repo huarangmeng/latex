@@ -363,6 +363,8 @@ internal data class LayoutHints(
     val maxLineWidth: Float? = null,
     /** 是否启用自动断行 */
     val lineBreakingEnabled: Boolean = false,
+    /** 严格排布二维子项时，Compose 文本保留实测行框，不按字形表再精裁。 */
+    val keepTextLineBox: Boolean = false,
 )
 
 /**

@@ -80,11 +80,72 @@ class LayoutMap {
         entries.add(NodeLayoutEntry(node, relX, relY, width, height, baseline))
     }
 
-    /** 将一行的局部坐标合并到多行内容坐标，不复制临时条目列表。 */
+    private var positionedParents: MutableMap<NodeLayoutEntry, NodeLayoutEntry>? = null
+
+    private fun setPositionedParent(child: NodeLayoutEntry, parent: NodeLayoutEntry) {
+        val parents = positionedParents ?: mutableMapOf<NodeLayoutEntry, NodeLayoutEntry>().also { positionedParents = it }
+        parents[child] = parent
+    }
+
+    /** 多行汇总时保留位置条目间的父子关系。 */
     internal fun appendTranslated(source: LayoutMap, offsetY: Float) {
+        val parents = source.positionedParents
+        val copies = parents?.let { mutableMapOf<NodeLayoutEntry, NodeLayoutEntry>() }
         for (entry in source.entries) {
-            add(entry.node, entry.relX, entry.relY + offsetY, entry.width, entry.height, entry.baseline)
+            val copy = NodeLayoutEntry(entry.node, entry.relX, entry.relY + offsetY, entry.width, entry.height, entry.baseline)
+            add(copy)
+            if (copies != null) {
+                parents?.get(entry)?.let { setPositionedParent(copy, copies.getValue(it)) }
+                copies[entry] = copy
+            }
         }
+    }
+
+    /** 子项使用绘制时保存的位置；父项先登记以便平移整行。 */
+    internal fun appendChildren(parent: NodeLayoutEntry, layout: NodeLayout, x: Float, y: Float) {
+        for (child in layout.childPlacements) appendChild(parent, child, x, y)
+    }
+
+    internal fun appendChild(parent: NodeLayoutEntry, child: PositionedNodeLayout, x: Float, y: Float) {
+        val layout = child.layout
+        val entry = NodeLayoutEntry(child.node, x + child.x, y + child.y, layout.width, layout.height, layout.baseline)
+        add(entry)
+        setPositionedParent(entry, parent)
+        appendChildren(entry, layout, entry.relX, entry.relY)
+    }
+
+    internal fun positionedEntryAt(sourceOffset: Int): NodeLayoutEntry? = positionedParents?.keys
+        ?.asSequence()
+        ?.filter { it.width > 0f && it.height > 0f && it.node.sourceRange?.let { range -> sourceOffset in range.start..range.end } == true }
+        ?.minWithOrNull(compareBy<NodeLayoutEntry> { it.node.sourceRange!!.length }.thenBy { it.width * it.height })
+
+    internal fun nearestPositionedChild(entry: NodeLayoutEntry, x: Float, y: Float): NodeLayoutEntry? = positionedParents
+        ?.asSequence()
+        ?.filter { (child, parent) -> parent === entry && child.width > 0f && child.height > 0f && child.node.sourceRange != null }
+        ?.map { it.key }
+        ?.minByOrNull { child ->
+            val dx = x - x.coerceIn(child.relX, child.relX + child.width)
+            val dy = y - y.coerceIn(child.relY, child.relY + child.height)
+            dx * dx + dy * dy
+        }
+
+    /** 普通选区保持线性扫描；二维布局只沿已定位条目的实际祖先过滤。 */
+    internal fun selectionEntries(range: SourceRange): List<NodeLayoutEntry> {
+        val overlapping = entriesInRange(range)
+        val parents = positionedParents ?: return overlapping
+        val hidden = mutableSetOf<NodeLayoutEntry>()
+        for (entry in overlapping) {
+            var parent = parents[entry]
+            while (parent != null) {
+                val source = parent.node.sourceRange
+                if (source != null && source.start < range.end && source.end > range.start) {
+                    if (range.start <= source.start && range.end >= source.end) hidden.add(entry)
+                    else hidden.add(parent)
+                }
+                parent = parents[parent]
+            }
+        }
+        return overlapping.filterNot { it in hidden }
     }
 
     /** 获取所有条目（不可变视图） */
@@ -151,5 +212,6 @@ class LayoutMap {
     /** 清空所有条目 */
     fun clear() {
         entries.clear()
+        positionedParents = null
     }
 }

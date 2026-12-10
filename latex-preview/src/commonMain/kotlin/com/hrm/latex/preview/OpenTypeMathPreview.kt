@@ -68,7 +68,9 @@ fun OpenTypeMathPreview(
         "Wide accents: variants and fallback" to """\widehat{x}+\widehat{xy}+\widehat{a+b+c+d+e}""",
         "Wide tilde: finite variants and vector fallback" to """\widetilde{x}+\widetilde{xy}+\widetilde{xyz}+\widetilde{a+b+c+d+e}""",
         "Horizontal braces: variants and assembly" to """\overbrace{xy}^{n}+\underbrace{a+b+c+d+e+f}_{m}""",
-        "Simple labelled arrows" to """A\xrightarrow[below]{long label}B\xleftarrow{back}C"""
+        "Simple labelled arrows" to """A\xrightarrow[below]{long label}B\xleftarrow{back}C""",
+        "Text and display operators" to """{\textstyle\sum_{i=1}^{n}i}\qquad{\displaystyle\sum_{i=1}^{n}i}""",
+        "AMS commutative diagram" to """\begin{CD}A @>f>g> B \\ @VaVbV @AcAdA \\ C @= D\end{CD}"""
     )
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (glyphs == null) "OpenType metrics; existing glyph fallback on this platform" else "OpenType metrics and vertical/horizontal glyph assembly (draft)")

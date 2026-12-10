@@ -64,7 +64,8 @@ object SlotNavigator {
 
             return if (currentSlotIndex >= 0 && currentSlotIndex < slots.lastIndex) {
                 // 跳到下一个 slot 的内容起始位置
-                slotContentStart(slots[currentSlotIndex + 1])
+                val next = slots[currentSlotIndex + 1]
+                if (node is LatexNode.CommutativeDiagram) next.sourceRange?.start else slotContentStart(next)
             } else {
                 // 已在最后一个 slot 或无法确定 → 跳到复合结构之后
                 nodeRange.end
@@ -94,6 +95,9 @@ object SlotNavigator {
             listOfNotNull(above, node.base, below)
         }
         is LatexNode.ExtensibleArrow -> listOfNotNull(node.content, node.below)
+        is LatexNode.CommutativeDiagram -> node.rows.flatten().flatMap { cell ->
+            if (cell is LatexNode.DiagramConnector) cell.children() else listOf(cell)
+        }.filter { it.sourceRange != null }
         else -> null
     }
 

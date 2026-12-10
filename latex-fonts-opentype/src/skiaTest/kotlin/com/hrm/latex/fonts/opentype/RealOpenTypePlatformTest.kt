@@ -57,7 +57,10 @@ class RealOpenTypePlatformTest {
 
     @Test
     fun realVerticalAndHorizontalVariantsAndParts() = runTest {
-        withFonts { _, _, source -> assertRealVariantsAndAssembly(source) }
+        withFonts { name, _, source ->
+            assertRealVariantsAndAssembly(source)
+            if (name == stixFontFile) assertRealDisplaySum(source)
+        }
     }
 
     @Test
@@ -114,11 +117,14 @@ class RealOpenTypePlatformTest {
                 mathFontProvider = source.font.provider(family, fallback, spy),
             )
             withExporter(config) { exporter ->
-                for (formula in listOf(
-                    "\\mathrm{ABC}",
-                    "\\overrightarrow{\\mathrm{ABC}}",
-                    "\\left(\\frac{1}{\\frac{1}{\\frac{1}{x}}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}",
-                )) {
+                val formulas = buildList {
+                    add("\\mathrm{ABC}")
+                    add("\\overrightarrow{\\mathrm{ABC}}")
+                    add("\\left(\\frac{1}{\\frac{1}{\\frac{1}{x}}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}")
+                    add(diagramSample)
+                    if (name == stixFontFile) add(displaySumSample)
+                }
+                for (formula in formulas) {
                     spy.runs.clear()
                     spy.glyphIds.clear()
                     val png = assertNotNull(exporter.export(formula, config,
@@ -130,8 +136,11 @@ class RealOpenTypePlatformTest {
                     assertContains(svg.svg, "<path")
                     assertFalse("<text" in svg.svg || "<image" in svg.svg)
                     if ("overrightarrow" in formula) assertOverarrowGap(png.imageBitmap)
-                    if ("ABC" in formula) assertTrue(spy.runs.any { it == "ABC" }, "Exporter must reach the real run source")
-                    else assertTrue(spy.glyphIds.size > 2, "Assembly must request real platform glyphs")
+                    when {
+                        "ABC" in formula -> assertTrue(spy.runs.any { it == "ABC" }, "Exporter must reach the real run source")
+                        formula == displaySumSample -> assertEquals(setOf(stixDisplaySumGlyph), spy.glyphIds.toSet())
+                        formula != diagramSample -> assertTrue(spy.glyphIds.size > 2, "Assembly must request real platform glyphs")
+                    }
                     Image.makeFromEncoded(assertNotNull(png.bytes)).use { decoded ->
                         assertMatchingInk(decoded.toComposeImageBitmap(), png.imageBitmap)
                     }

@@ -51,7 +51,7 @@ interface MathFontProvider {
         fontStyle: FontStyle?,
     ): MathSingleGlyph? = null
 
-    /** 返回已准备的真实纵向变体／拼装；无字形绘制后端或无对应字形时使用既有回退。 */
+    /** 准备达到最小高度的纵向变体／拼装；无法达到时返回 null。 */
     fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? = null
 
     /** 真实横向变体／拼装及其 advance、墨迹与附着点；不支持时保留既有自绘回退。 */
@@ -109,6 +109,11 @@ interface MathFontProvider {
     ): Float
     fun fontFamilyFor(role: MathFontRole): FontFamily
     fun fontBytes(role: MathFontRole): ByteArray?
+}
+
+/** 展示算子的可选字形能力：目标高度不可达时仍可使用字体已有的较大变体。 */
+interface MathDisplayOperatorProvider {
+    fun prepareDisplayOperator(codePoint: Int, fontSizePx: Float, preferredHeightPx: Float): MathGlyphLayout?
 }
 
 /**

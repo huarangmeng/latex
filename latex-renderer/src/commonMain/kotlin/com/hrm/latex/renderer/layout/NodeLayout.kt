@@ -24,6 +24,7 @@
 package com.hrm.latex.renderer.layout
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.font.MathSingleGlyph
 
 /**
@@ -49,6 +50,9 @@ class NodeLayout internal constructor(
     internal val singleGlyph: MathSingleGlyph? = null,
     val draw: DrawScope.(x: Float, y: Float) -> Unit
 ) {
+    /** 复合图形的真实子项位置；绘制与选择共用，不改变公开构造器。 */
+    internal var childPlacements: List<PositionedNodeLayout> = emptyList()
+
     // 保留已发布构造器及其默认参数桥；内部附着点不改变旧客户端的链接签名。
     constructor(
         width: Float,
@@ -63,3 +67,10 @@ class NodeLayout internal constructor(
             get() = NodeLayout(0f, 0f, 0f) { _, _ -> }
     }
 }
+
+internal data class PositionedNodeLayout(
+    val node: LatexNode,
+    val layout: NodeLayout,
+    val x: Float,
+    val y: Float,
+)

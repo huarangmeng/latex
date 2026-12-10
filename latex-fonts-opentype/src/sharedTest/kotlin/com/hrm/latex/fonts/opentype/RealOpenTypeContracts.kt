@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.hrm.latex.renderer.font.MathDisplayOperatorProvider
 import com.hrm.latex.renderer.font.MathKernCorner
 import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.font.PreparedMathRun
@@ -23,7 +24,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-internal val realFontFiles = listOf("NewCMMath-Regular.otf", "STIXTwoMath-Regular.otf")
+internal const val stixFontFile = "STIXTwoMath-Regular.otf"
+internal const val stixDisplaySumGlyph = 1647
+internal const val displaySumSample = "{\\textstyle\\sum}+{\\displaystyle\\sum}"
+internal const val diagramSample = "\\begin{CD} A @>f>g> B \\\\ @VaVbV @AcAdA \\\\ C @= D \\end{CD}"
+internal val realFontFiles = listOf("NewCMMath-Regular.otf", stixFontFile)
 
 /** A real source spy must retain the optional run capability rather than force the fallback. */
 internal class RecordingGlyphSource(private val delegate: OpenTypeGlyphSource) :
@@ -129,6 +134,24 @@ internal fun assertRealVariantsAndAssembly(source: OpenTypeGlyphSource) {
         }
         assertEquals(assembly.parts.map { it.glyphId }.toSet(), spy.glyphIds.toSet(),
             "Every real assembly part must reach the platform source")
+    }
+}
+
+internal fun assertRealDisplaySum(source: OpenTypeGlyphSource) {
+    val spy = RecordingGlyphSource(source)
+    val font = source.font
+    val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies(), spy)
+    val size = 48f
+    val codePoint = '∑'.code
+    val base = assertNotNull(source.glyph(font.glyphId(codePoint), size))
+    val minimum = provider.displayOperatorMinHeight(size)
+    assertEquals(1800, font.constants.displayOperatorMinHeight)
+    assertNull(provider.stretchVertical(codePoint, size, minimum), "The strict stretch contract is unchanged")
+    val display = assertNotNull((provider as MathDisplayOperatorProvider).prepareDisplayOperator(codePoint, size, minimum))
+    assertEquals(listOf(stixDisplaySumGlyph), spy.glyphIds)
+    assertTrue(display.heightPx > base.inkBounds.height)
+    assertInkContained(Rect(0f, 0f, display.widthPx, display.heightPx)) { color, x, y ->
+        display.draw(this, color, x, y)
     }
 }
 

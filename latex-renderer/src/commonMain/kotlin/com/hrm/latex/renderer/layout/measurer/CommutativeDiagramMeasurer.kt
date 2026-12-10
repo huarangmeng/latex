@@ -1,0 +1,193 @@
+/*
+ * Copyright (c) 2026 huarangmeng
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package com.hrm.latex.renderer.layout.measurer
+
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.unit.Density
+import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.parser.model.LatexNode.CommutativeDiagram
+import com.hrm.latex.parser.model.LatexNode.DiagramConnector
+import com.hrm.latex.parser.model.LatexNode.DiagramConnector.Kind
+import com.hrm.latex.parser.model.LatexNode.ExtensibleArrow.Direction
+import com.hrm.latex.renderer.layout.NodeLayout
+import com.hrm.latex.renderer.layout.PositionedNodeLayout
+import com.hrm.latex.renderer.model.RenderContext
+import com.hrm.latex.renderer.model.toScriptStyle
+import com.hrm.latex.renderer.utils.LayoutUtils
+import com.hrm.latex.renderer.utils.MathConstants
+import com.hrm.latex.renderer.utils.parseDimension
+import kotlin.reflect.KClass
+
+internal class CommutativeDiagramMeasurer : NodeMeasurer {
+    override val handledNodeTypes: Set<KClass<out LatexNode>> = setOf(CommutativeDiagram::class, DiagramConnector::class)
+
+    private val arrows = ExtensibleArrowMeasurer()
+    private val delimiters = DelimiterMeasurer()
+
+    private data class Cell(val layout: NodeLayout, val anchorX: Float = layout.width / 2f)
+
+    private data class Label(val node: LatexNode, val layout: NodeLayout) {
+        fun at(x: Float, y: Float) = PositionedNodeLayout(node, layout, x, y)
+    }
+
+    override fun measure(
+        node: LatexNode,
+        context: RenderContext,
+        measurer: TextMeasurer,
+        density: Density,
+        measureNode: (LatexNode, RenderContext) -> NodeLayout,
+        measureGroup: (List<LatexNode>, RenderContext) -> NodeLayout
+    ): NodeLayout {
+        val em = with(density) { context.fontSize.toPx() }
+        val axisHeight = LayoutUtils.getAxisHeight(density, context, measurer)
+        val labelGap = em * MathConstants.EXTENSIBLE_ARROW_TEXT_GAP
+        val cellContext = context.copy(layoutHints = context.layoutHints.copy(keepTextLineBox = true))
+        val labelContext = cellContext.toScriptStyle()
+        val belowContext = cellContext.toScriptStyle(isSubscript = true)
+
+        fun measureConnector(connector: DiagramConnector): Cell {
+            val kind = connector.kind
+            if (kind == Kind.NONE) return Cell(NodeLayout.EMPTY)
+            val horizontal = kind == Kind.RIGHT || kind == Kind.LEFT || kind == Kind.HORIZONTAL_EQUAL
+            val first = connector.firstLabel?.let { Label(it, measureNode(it, labelContext)) }
+            val second = connector.secondLabel?.let { Label(it, measureNode(it, if (horizontal) belowContext else labelContext)) }
+            if (horizontal) {
+                val direction = when (kind) {
+                    Kind.RIGHT -> Direction.RIGHT
+                    Kind.LEFT -> Direction.LEFT
+                    else -> Direction.EQUAL
+                }
+                val minWidth = parseDimension(connector.minWidth, context, density).takeIf { it.isFinite() } ?: 0f
+                val labelWidth = maxOf(first?.layout?.width ?: 0f, second?.layout?.width ?: 0f)
+                val neededWidth = if (first != null || second != null) labelWidth + 2f * labelGap else 0f
+                val shaft = arrows.measureDiagramShaft(direction, maxOf(minWidth, neededWidth), axisHeight, context, density)
+                return placeHorizontal(shaft, first, second, labelGap)
+            }
+            val delimiter = when (kind) {
+                Kind.UP -> "↑"
+                Kind.DOWN -> "↓"
+                else -> "‖"
+            }
+            // AMS uses a fixed \Big glyph; neither labels nor the final row height resize it.
+            val shaft = delimiters.measureManualSizedDelimiter(delimiter, 1.8f, context, measurer, density, scaleFallbackGlyph = true)
+            return placeVertical(shaft, first, second, labelGap)
+        }
+
+        return when (node) {
+            is DiagramConnector -> measureConnector(node).layout
+            is CommutativeDiagram -> measureGrid(node.rows, em * 0.25f, axisHeight) { cell ->
+                if (cell is DiagramConnector) measureConnector(cell) else Cell(measureNode(cell, cellContext))
+            }
+            else -> error("Unsupported node type: ${node::class.simpleName}")
+        }
+    }
+
+    private fun measureGrid(
+        rows: List<List<LatexNode>>,
+        gap: Float,
+        axisHeight: Float,
+        measureCell: (LatexNode) -> Cell,
+    ): NodeLayout {
+        val columns = rows.maxOfOrNull { it.size } ?: 0
+        if (columns == 0) return NodeLayout.EMPTY
+        val columnLeft = FloatArray(columns)
+        val columnRight = FloatArray(columns)
+        val rowAscent = FloatArray(rows.size)
+        val rowDescent = FloatArray(rows.size)
+        val measuredRows = rows.mapIndexed { r, row ->
+            row.mapIndexed { c, child ->
+                val cell = measureCell(child)
+                val layout = cell.layout
+                // Vertical shafts, not the centers of their asymmetric label boxes, align with objects.
+                columnLeft[c] = maxOf(columnLeft[c], cell.anchorX)
+                columnRight[c] = maxOf(columnRight[c], layout.width - cell.anchorX)
+                rowAscent[r] = maxOf(rowAscent[r], layout.baseline)
+                rowDescent[r] = maxOf(rowDescent[r], layout.height - layout.baseline)
+                cell
+            }
+        }
+
+        var width = 0f
+        val columnAnchors = FloatArray(columns) { c ->
+            if (c > 0) width += gap
+            val anchor = width + columnLeft[c]
+            width = anchor + columnRight[c]
+            anchor
+        }
+        var height = 0f
+        val placements = buildList {
+            measuredRows.forEachIndexed { r, row ->
+                if (r > 0) height += gap
+                val baseline = height + rowAscent[r]
+                row.forEachIndexed { c, cell ->
+                    add(PositionedNodeLayout(rows[r][c], cell.layout, columnAnchors[c] - cell.anchorX, baseline - cell.layout.baseline))
+                }
+                height = baseline + rowDescent[r]
+            }
+        }
+        return NodeLayout(width, height, (height / 2f + axisHeight).coerceAtMost(height)) { x, y ->
+            placements.forEach { it.layout.draw(this, x + it.x, y + it.y) }
+        }.also { it.childPlacements = placements }
+    }
+
+    private fun placeHorizontal(shaft: NodeLayout, above: Label?, below: Label?, gap: Float): Cell {
+        val width = maxOf(shaft.width, above?.layout?.width ?: 0f, below?.layout?.width ?: 0f)
+        val shaftY = above?.let { it.layout.height + gap } ?: 0f
+        val baseline = shaftY + shaft.baseline
+        val belowY = shaftY + shaft.height + gap
+        val height = maxOf(baseline, below?.let { belowY + it.layout.height } ?: (shaftY + shaft.height))
+        val labels = listOfNotNull(
+            above?.let { it.at((width - it.layout.width) / 2f, 0f) },
+            below?.let { it.at((width - it.layout.width) / 2f, belowY) },
+        )
+        return Cell(connectorLayout(width, height, baseline, shaft, (width - shaft.width) / 2f, shaftY, labels))
+    }
+
+    private fun placeVertical(shaft: NodeLayout, left: Label?, right: Label?, gap: Float): Cell {
+        val shaftX = left?.let { it.layout.width + gap } ?: 0f
+        val rightX = shaftX + shaft.width + gap
+        val width = right?.let { rightX + it.layout.width } ?: (shaftX + shaft.width)
+        val inkHeight = maxOf(shaft.height, left?.layout?.height ?: 0f, right?.layout?.height ?: 0f)
+        val shaftY = (inkHeight - shaft.height) / 2f
+        val baseline = shaftY + shaft.baseline
+        val labels = listOfNotNull(
+            left?.let { it.at(0f, (inkHeight - it.layout.height) / 2f) },
+            right?.let { it.at(rightX, (inkHeight - it.layout.height) / 2f) },
+        )
+        val layout = connectorLayout(width, maxOf(inkHeight, baseline), baseline, shaft, shaftX, shaftY, labels)
+        return Cell(layout, shaftX + shaft.width / 2f)
+    }
+
+    private fun connectorLayout(
+        width: Float,
+        height: Float,
+        baseline: Float,
+        shaft: NodeLayout,
+        shaftX: Float,
+        shaftY: Float,
+        labels: List<PositionedNodeLayout>,
+    ) = NodeLayout(width, height, baseline) { x, y ->
+        shaft.draw(this, x + shaftX, y + shaftY)
+        labels.forEach { it.layout.draw(this, x + it.x, y + it.y) }
+    }.also { it.childPlacements = labels }
+}
