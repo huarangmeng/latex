@@ -22,14 +22,21 @@ import com.hrm.latex.fonts.opentype.OpenTypeMathFont
 import com.hrm.latex.fonts.opentype.OpenTypeMathRunSource
 import com.hrm.latex.fonts.opentype.RecordingGlyphSource
 import com.hrm.latex.fonts.opentype.assertCacheAndClose
+import com.hrm.latex.fonts.opentype.assertContinuousVerticalInk
 import com.hrm.latex.fonts.opentype.assertMatchingInk
 import com.hrm.latex.fonts.opentype.assertOverarrowGap
+import com.hrm.latex.fonts.opentype.assertRealDisplaySum
 import com.hrm.latex.fonts.opentype.assertRealGlyphsAndMathKern
 import com.hrm.latex.fonts.opentype.assertRealMathRuns
 import com.hrm.latex.fonts.opentype.assertRealVariantsAndAssembly
+import com.hrm.latex.fonts.opentype.diagramArrowSamples
+import com.hrm.latex.fonts.opentype.diagramSample
+import com.hrm.latex.fonts.opentype.displaySumSample
 import com.hrm.latex.fonts.opentype.realFontFiles
 import com.hrm.latex.fonts.opentype.rememberOpenTypeGlyphSource
 import com.hrm.latex.fonts.opentype.renderInk
+import com.hrm.latex.fonts.opentype.stixDisplaySumGlyph
+import com.hrm.latex.fonts.opentype.stixFontFile
 import com.hrm.latex.renderer.export.ExportConfig
 import com.hrm.latex.renderer.export.ImageFormat
 import com.hrm.latex.renderer.export.LatexExporterState
@@ -105,6 +112,7 @@ class RealOpenTypeInstrumentationTest {
                 val source = current.source
                 assertRealGlyphsAndMathKern(source, name)
                 assertRealVariantsAndAssembly(source)
+                if (name == stixFontFile) assertRealDisplaySum(source)
                 assertRealMathRuns(source)
                 assertOriginalPlatformGeometry(source, typeface)
                 assertExports(current)
@@ -143,10 +151,17 @@ class RealOpenTypeInstrumentationTest {
     }
 
     private fun assertExports(ready: Ready) {
+        if (ready.fixture.name == stixFontFile) for (formula in diagramArrowSamples) {
+            val png = assertNotNull(ready.exporter.export(formula, ready.config,
+                ExportConfig(scale = 1f, format = ImageFormat.PNG, transparentBackground = true)))
+            assertContinuousVerticalInk(png.imageBitmap)
+        }
         val output = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
             "opentype-evidence").apply { mkdirs() }
-        for ((index, formula) in listOf("\\mathrm{ABC}", "\\overrightarrow{\\mathrm{ABC}}",
-            "\\left(\\frac{1}{\\frac{1}{x}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}").withIndex()) {
+        val formulas = listOf("\\mathrm{ABC}", "\\overrightarrow{\\mathrm{ABC}}",
+            "\\left(\\frac{1}{\\frac{1}{x}}\\right)+\\overbrace{a+b+c+d+e+f+g}^{n}", diagramSample) +
+            if (ready.fixture.name == stixFontFile) listOf(displaySumSample) else emptyList()
+        for ((index, formula) in formulas.withIndex()) {
             ready.spy.runs.clear()
             ready.spy.glyphIds.clear()
             val png = assertNotNull(ready.exporter.export(formula, ready.config,
@@ -166,8 +181,11 @@ class RealOpenTypeInstrumentationTest {
             // Decode the actual recorder's vector subset, including transforms, then compare ink.
             val vector = rasterizeRecordedSvg(svg.svg, svg.width, svg.height)
             try { assertMatchingInk(vector.asImageBitmap(), png.imageBitmap) } finally { vector.recycle() }
-            if ("ABC" in formula) assertTrue(ready.spy.runs.contains("ABC"))
-            else assertTrue(ready.spy.glyphIds.size > 2)
+            when {
+                "ABC" in formula -> assertTrue(ready.spy.runs.contains("ABC"))
+                formula == displaySumSample -> assertEquals(setOf(stixDisplaySumGlyph), ready.spy.glyphIds.toSet())
+                formula != diagramSample -> assertTrue(ready.spy.glyphIds.size > 2)
+            }
         }
     }
 }

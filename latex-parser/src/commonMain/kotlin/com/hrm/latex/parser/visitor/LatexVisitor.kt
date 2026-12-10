@@ -104,6 +104,12 @@ interface LatexVisitor<T> {
     fun visitTextDirection(node: LatexNode.TextDirection): T
 }
 
+/** Optional CD dispatch without adding methods to the original visitor interface. */
+interface CommutativeDiagramVisitor<T> : LatexVisitor<T> {
+    fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): T
+    fun visitDiagramConnector(node: LatexNode.DiagramConnector): T
+}
+
 /**
  * 默认访问者实现，提供默认行为
  *
@@ -112,7 +118,7 @@ interface LatexVisitor<T> {
  *
  * 如果只需按类别处理（叶节点 vs 容器节点），推荐使用 [SimpleLatexVisitor]。
  */
-abstract class BaseLatexVisitor<T> : LatexVisitor<T> {
+abstract class BaseLatexVisitor<T> : CommutativeDiagramVisitor<T> {
     
     protected abstract fun defaultVisit(node: LatexNode): T
 
@@ -181,6 +187,17 @@ abstract class BaseLatexVisitor<T> : LatexVisitor<T> {
         return defaultVisit(node)
     }
     
+    override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): T {
+        node.rows.forEach { row -> row.forEach { visit(it) } }
+        return defaultVisit(node)
+    }
+
+    override fun visitDiagramConnector(node: LatexNode.DiagramConnector): T {
+        node.firstLabel?.let { visit(it) }
+        node.secondLabel?.let { visit(it) }
+        return defaultVisit(node)
+    }
+
     override fun visitArray(node: LatexNode.Array): T {
         node.rows.forEach { row ->
             row.forEach { cell -> visit(cell) }
@@ -516,7 +533,7 @@ abstract class BaseLatexVisitor<T> : LatexVisitor<T> {
  * 所有 visit 方法默认行为：先递归遍历 [LatexNode.children]，再调用 [defaultVisit]。
  * 可选择性覆盖特定 visit 方法以定制特定节点的行为。
  */
-abstract class SimpleLatexVisitor<T> : LatexVisitor<T> {
+abstract class SimpleLatexVisitor<T> : CommutativeDiagramVisitor<T> {
 
     protected abstract fun defaultVisit(node: LatexNode): T
 
@@ -547,6 +564,8 @@ abstract class SimpleLatexVisitor<T> : LatexVisitor<T> {
     override fun visitFraction(node: LatexNode.Fraction): T = visitChildren(node)
     override fun visitRoot(node: LatexNode.Root): T = visitChildren(node)
     override fun visitMatrix(node: LatexNode.Matrix): T = visitChildren(node)
+    override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): T = visitChildren(node)
+    override fun visitDiagramConnector(node: LatexNode.DiagramConnector): T = visitChildren(node)
     override fun visitArray(node: LatexNode.Array): T = visitChildren(node)
     override fun visitSpace(node: LatexNode.Space): T = visitChildren(node)
     override fun visitHSpace(node: LatexNode.HSpace): T = visitChildren(node)

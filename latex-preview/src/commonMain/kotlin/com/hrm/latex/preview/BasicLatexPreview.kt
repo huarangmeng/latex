@@ -111,6 +111,14 @@ val basicLatexPreviewGroups = listOf(
                 """\TeX\quad\LaTeX\quad\KaTeX\qquad x\Coloneqq y\quad a\simcolon b\quad\varlimsup_{n\to\infty}a_n"""),
             PreviewItem("14", "Image alternative text and HTML color",
                 """\htmlStyle{color: red;}{x+1}\quad\includegraphics[height=1em,width=3em,alt=icon.png]{icon.png}"""),
+            PreviewItem("15", "AMS commutative diagram",
+                """\begin{CD}
+                    A @>f>g> B @<h<< C \\
+                    @V{\frac{1}{x_i}}VaV @. @AbAcA \\
+                    D @= E @>>> F \\
+                    @| @\vert @VVV \\
+                    G @<<< H @= I
+                    \end{CD}""".trimIndent()),
         )
     ),
     PreviewGroup(

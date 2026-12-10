@@ -80,7 +80,7 @@ val config = remember(font, family, fallback, glyphs) {
 - `OpenTypeGlyphSource` 同时提供 advance、基线墨迹边界及同一 glyph 的绘制。source 必须属于同一 `OpenTypeMathFont` 实例，不能混用字体的 glyph ID。
 - 优先选择满足目标高度的最小纵向 variant；不足时按 MATH 的自底至顶顺序展开 assembly，保留共享横向原点，并在允许的 connector overlap 区间调整重叠。
 - extender 等量增加，重复最多 1024 次、布局最多 4096 个 part；目标无效、无法增长、连接不合法或任一 part 无可绘制路径时返回 null，整个字形沿用原回退，而不绘制半截拼装。
-- 核心自动／手动定界符和展示模式符号大算子通过 `MathFontProvider.stretchVertical` 使用同一次准备结果；大算子保留现有上下限布局，默认 KaTeX provider 不进入新路径。
+- 自动／手动定界符和积分仍通过 `MathFontProvider.stretchVertical` 要求达到目标高度。求和、乘积等展示算子通过可选的 `MathDisplayOperatorProvider` 选择真实字形；目标不可达时保留已有的较大变体，而不退回基础小字形。上下限布局不变，行内和默认 KaTeX 不进入此路径。
 - JVM、Apple、JS、Wasm 使用 Skia 的真实 glyph path。数学 run 由一次 `TextLine` 准备，核对每个 run 的 Typeface，按实际 glyph positions 合并墨迹并绘制；不再把 Compose 的公开 baseline 与另一份字体度量混用。
 - Android 使用平台 `Typeface` / `Paint` / `Path`，不增加 JNI 或另一套字体引擎。按指定 glyph ID 访问轮廓时，内部复制 SFNT 并建立独立的私用区 cmap，移除会重新替换或定位 glyph 的布局表；原字体、轮廓及 glyph 顺序不变。多字符数学 run 则用原字体一次生成路径与 advance，保留平台布局。
 - Android API 29 及以上从内存加载；API 23–28 由 Compose 入口提供应用缓存目录，临时字体加载后删除。内部访问字体不是可供普通文本使用的 Unicode 字体，也不修改调用方的字体文件。

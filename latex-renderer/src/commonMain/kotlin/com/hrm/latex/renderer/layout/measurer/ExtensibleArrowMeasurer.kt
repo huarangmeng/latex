@@ -24,7 +24,9 @@
 package com.hrm.latex.renderer.layout.measurer
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextMeasurer
@@ -72,14 +74,7 @@ internal class ExtensibleArrowMeasurer : NodeMeasurer {
         )
         val padding = with(density) { MathConstants.EXTENSIBLE_ARROW_PADDING_DP.dp.toPx() }
         val fontSizePx = with(density) { context.fontSize.toPx() }
-        val codePoint = when (node.direction) {
-            Direction.RIGHT -> 0x2192
-            Direction.LEFT -> 0x2190
-            else -> null
-        }
-        val prepared = codePoint?.let {
-            context.mathFontProvider?.stretchHorizontal(it, fontSizePx, contentWidth)
-        }
+        val prepared = prepareHorizontalArrow(node.direction, context, fontSizePx, contentWidth)
         if (prepared != null) {
             // 标签以真实 advance 居中，左右悬伸另计；原始字体基线与箭头墨迹共用一次准备。
             val labelWidth = max(aboveLayout.width, belowLayout?.width ?: 0f)
@@ -147,52 +142,84 @@ internal class ExtensibleArrowMeasurer : NodeMeasurer {
         val belowRelX = if (belowLayout != null) (totalWidth - belowLayout.width) / 2 else 0f
 
         // 箭头的相对坐标 (以 (0,0) 为原点构建)
-        val arrowStartRelX = padding
-        val arrowEndRelX = totalWidth - padding
-        val color = context.color
-
-        // 预构建箭头头部 Path (以 (0,0) 为原点)
-        val arrowResult = buildArrowPaths(
-            node.direction, arrowStartRelX, arrowEndRelX, arrowCenterRelY, arrowHeadSize, harpoonShaftOffset
+        val drawArrow = prepareVectorArrow(
+            node.direction, padding, totalWidth - padding, arrowCenterRelY, arrowHeadSize,
+            strokeWidth, context.color, harpoonShaftOffset,
+            drawShaft = node.direction != Direction.RIGHT_DOUBLE &&
+                node.direction != Direction.LEFT_DOUBLE && node.direction != Direction.BOTH_DOUBLE &&
+                node.direction != Direction.EQUAL && !isHarpoonPair && !isArrowPair
         )
 
-        // 双线箭头不画中间单线（strokePaths 中已包含双平行线）
-        val isDoubleLine = node.direction == LatexNode.ExtensibleArrow.Direction.RIGHT_DOUBLE ||
-                node.direction == LatexNode.ExtensibleArrow.Direction.LEFT_DOUBLE ||
-                node.direction == LatexNode.ExtensibleArrow.Direction.BOTH_DOUBLE ||
-                node.direction == Direction.EQUAL ||
-                isHarpoonPair || isArrowPair
-
         return NodeLayout(totalWidth, vertical.totalHeight, vertical.baseline) { x, y ->
-            // 绘制上方文字
             aboveLayout.draw(this, x + aboveRelX, y + aboveRelY)
+            drawArrow(this, x, y)
+            belowLayout?.let { it.draw(this, x + belowRelX, y + belowRelY) }
+        }
+    }
 
-            // 双线箭头不画中间单线
-            if (!isDoubleLine) {
-                // 绘制箭头线条 (drawLine 使用绝对坐标，这是允许的简单算术)
-                drawLine(
-                    color = color,
-                    start = Offset(x + arrowStartRelX, y + arrowCenterRelY),
-                    end = Offset(x + arrowEndRelX, y + arrowCenterRelY),
-                    strokeWidth = strokeWidth
-                )
+    private fun prepareHorizontalArrow(
+        direction: Direction,
+        context: RenderContext,
+        fontSizePx: Float,
+        minimumWidth: Float
+    ) = when (direction) {
+        Direction.RIGHT -> 0x2192
+        Direction.LEFT -> 0x2190
+        else -> null
+    }?.let { context.mathFontProvider?.stretchHorizontal(it, fontSizePx, minimumWidth) }
+
+    internal fun measureDiagramShaft(
+        direction: Direction,
+        minimumWidth: Float,
+        axisHeight: Float,
+        context: RenderContext,
+        density: Density
+    ): NodeLayout {
+        val fontSizePx = with(density) { context.fontSize.toPx() }
+        val prepared = prepareHorizontalArrow(direction, context, fontSizePx, minimumWidth)
+            ?.takeIf { it.advancePx >= minimumWidth }
+        if (prepared != null) {
+            // Center on advance, but reserve both bearings and the signed font baseline.
+            val center = prepared.origin.x + prepared.advancePx / 2f
+            val halfWidth = maxOf(center, prepared.widthPx - center)
+            val topInset = (-prepared.origin.y).coerceAtLeast(0f)
+            return NodeLayout(2f * halfWidth, prepared.heightPx + topInset, prepared.origin.y + topInset) { x, y ->
+                prepared.draw(this, context.color, x + halfWidth - center, y + topInset)
             }
+        }
 
-            // 绘制预构建的箭头头部 Path
-            if (arrowResult.filledPaths.isNotEmpty() || arrowResult.strokePaths.isNotEmpty()) {
+        val head = with(density) { MathConstants.EXTENSIBLE_ARROW_HEAD_SIZE_DP.dp.toPx() }
+        val stroke = with(density) { MathConstants.EXTENSIBLE_ARROW_STROKE_DP.dp.toPx() }
+        val isEqual = direction == Direction.EQUAL
+        val halfHeight = if (isEqual) head / 4f + stroke / 2f else maxOf(head, stroke) / 2f
+        val width = maxOf(minimumWidth, head)
+        return NodeLayout(
+            width, 2f * halfHeight, halfHeight + axisHeight,
+            draw = prepareVectorArrow(direction, 0f, width, halfHeight, head, stroke, context.color, drawShaft = !isEqual)
+        )
+    }
+
+    private fun prepareVectorArrow(
+        direction: Direction,
+        startX: Float,
+        endX: Float,
+        centerY: Float,
+        headSize: Float,
+        strokeWidth: Float,
+        color: Color,
+        harpoonShaftOffset: Float = 0f,
+        drawShaft: Boolean
+    ): DrawScope.(Float, Float) -> Unit {
+        val paths = buildArrowPaths(direction, startX, endX, centerY, headSize, harpoonShaftOffset)
+        return { x, y ->
+            if (drawShaft) {
+                drawLine(color, Offset(x + startX, y + centerY), Offset(x + endX, y + centerY), strokeWidth)
+            }
+            if (paths.filledPaths.isNotEmpty() || paths.strokePaths.isNotEmpty()) {
                 withTransform({ translate(left = x, top = y) }) {
-                    arrowResult.filledPaths.forEach { path ->
-                        drawPath(path = path, color = color)
-                    }
-                    arrowResult.strokePaths.forEach { path ->
-                        drawPath(path = path, color = color, style = Stroke(width = strokeWidth))
-                    }
+                    paths.filledPaths.forEach { drawPath(path = it, color = color) }
+                    paths.strokePaths.forEach { drawPath(path = it, color = color, style = Stroke(width = strokeWidth)) }
                 }
-            }
-
-            // 绘制下方文字
-            belowLayout?.let { layout ->
-                layout.draw(this, x + belowRelX, y + belowRelY)
             }
         }
     }

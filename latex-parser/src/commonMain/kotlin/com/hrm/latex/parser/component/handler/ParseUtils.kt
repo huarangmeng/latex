@@ -165,12 +165,12 @@ internal object ParseUtils {
      * 读取花括号或裸尺寸。裸尺寸允许符号、数字和单位之间有空白，
      * 单位后的源码属于下一项，即使它与单位共用同一个文本 token。
      */
-    fun parseDimension(ctx: LatexParserContext, stream: LatexTokenStream): String {
+    fun parseDimension(ctx: LatexParserContext, stream: LatexTokenStream, emptyDefault: String = "0pt"): String {
         stream.skipWhitespace()
         if (stream.peek() is LatexToken.LeftBrace) {
-            val arg = ctx.parseArgument() ?: return "0pt"
+            val arg = ctx.parseArgument() ?: return emptyDefault
             val raw = extractText(listOf(arg)).trim()
-            return if (isDimension(raw)) raw.filterNot { it.isWhitespace() } else raw.ifEmpty { "0pt" }
+            return if (isDimension(raw)) raw.filterNot { it.isWhitespace() } else raw.ifEmpty { emptyDefault }
         }
 
         val raw = buildString {
@@ -203,7 +203,7 @@ internal object ParseUtils {
                 }
             }
         }
-        return raw.ifEmpty { "0pt" }
+        return raw.ifEmpty { emptyDefault }
     }
 
     /**

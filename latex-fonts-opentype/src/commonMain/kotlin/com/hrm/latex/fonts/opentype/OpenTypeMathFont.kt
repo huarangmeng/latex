@@ -25,6 +25,7 @@ package com.hrm.latex.fonts.opentype
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.hrm.latex.renderer.font.MathDisplayOperatorProvider
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.MathGlyphLayout
@@ -157,7 +158,7 @@ class OpenTypeMathFont(bytes: ByteArray) {
             role == MathFontRole.MATH_ITALIC || role == MathFontRole.LARGE_OPERATOR || role == MathFontRole.DELIMITER
         fun lastGlyph(text: String): Int? = lastCodePointOrNull(text)?.let { glyphId(it) }?.takeIf { it != 0 }
 
-        return object : MathFontProvider by delegate, MathRunProvider {
+        return object : MathFontProvider by delegate, MathRunProvider, MathDisplayOperatorProvider {
             override val usesKaTeXSizeFonts: Boolean get() = false
             override fun transformText(text: String, role: MathFontRole, fontWeight: FontWeight?, fontStyle: FontStyle?): String =
                 if (role == MathFontRole.MATH_ITALIC) mathAlphabet(
@@ -190,11 +191,22 @@ class OpenTypeMathFont(bytes: ByteArray) {
             ): MathSingleGlyph? {
                 val scalar = lastCodePointOrNull(text) ?: return null
                 if (text.length != if (scalar > 0xffff) 2 else 1) return null
+                if (role == MathFontRole.DELIMITER) {
+                    if ((fontWeight != null && fontWeight != FontWeight.Normal) ||
+                        (fontStyle != null && fontStyle != FontStyle.Normal) ||
+                        !fontSizePx.isFinite() || fontSizePx <= 0f || !isSupportedMathRun(text)
+                    ) return null
+                    return glyphs?.prepareSingleGlyph(text, fontSizePx)
+                }
                 return prepareMathRun(text, role, fontSizePx, fontWeight, fontStyle)?.singleGlyph
             }
 
             override fun stretchVertical(codePoint: Int, fontSizePx: Float, minimumHeightPx: Float): MathGlyphLayout? =
                 font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, minimumHeightPx)
+
+            override fun prepareDisplayOperator(codePoint: Int, fontSizePx: Float, preferredHeightPx: Float): MathGlyphLayout? =
+                font.stretchVerticalGlyph(glyphs, codePoint, fontSizePx, preferredHeightPx, preferLargestVariant = true)
+
             override fun stretchHorizontal(codePoint: Int, fontSizePx: Float, minimumWidthPx: Float): MathHorizontalGlyphLayout? =
                 font.stretchHorizontalGlyph(glyphs, codePoint, fontSizePx, minimumWidthPx)
             override fun displayOperatorMinHeight(fontSizePx: Float) = scale(constants.displayOperatorMinHeight, fontSizePx)

@@ -39,6 +39,7 @@ import com.hrm.latex.renderer.model.grow
 import com.hrm.latex.renderer.model.textStyle
 import com.hrm.latex.renderer.model.toLimitStyle
 import com.hrm.latex.renderer.font.KaTeXFontMetrics
+import com.hrm.latex.renderer.font.MathDisplayOperatorProvider
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.utils.FontResolver
 import com.hrm.latex.renderer.utils.InkBoundsEstimator
@@ -100,7 +101,14 @@ internal class BigOperatorMeasurer : NodeMeasurer {
                 provider.displayOperatorMinHeight(fontSizePx),
                 if (isIntegral) (context.layoutHints.bigOpHeightHint ?: 0f) * MathConstants.INTEGRAL_HEIGHT_HINT_OVERSHOOT else 0f
             )
-            renderSymbol.singleOrNull()?.let { provider.stretchVertical(it.code, fontSizePx, minimum) }
+            renderSymbol.singleOrNull()?.let { symbol ->
+                // 积分仍要求达到高度提示，失败时沿用后面的连续拉伸。
+                if (!isIntegral && provider is MathDisplayOperatorProvider) {
+                    provider.prepareDisplayOperator(symbol.code, fontSizePx, minimum)
+                } else {
+                    provider.stretchVertical(symbol.code, fontSizePx, minimum)
+                }
+            }
         } else null
         val opLayout = if (prepared != null) {
             NodeLayout(

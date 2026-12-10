@@ -46,6 +46,7 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
         ALIGNAT("alignat", "alignat*", "alignedat"),
         SPLIT("split"),
         PROOF("prooftree"),
+        COMMUTATIVE_DIAGRAM("CD"),
         MULTLINE("multline", "multline*", "multlined"),
         EQNARRAY("eqnarray", "eqnarray*"),
         SUBEQUATIONS("subequations"),
@@ -98,6 +99,7 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
                 Kind.ALIGNAT -> parseAlignat(envName)
                 Kind.SPLIT -> parseSplit()
                 Kind.PROOF -> parseProofTree(context)
+                Kind.COMMUTATIVE_DIAGRAM -> CommutativeDiagramParser(context).parse()
                 Kind.MULTLINE -> parseMultline(envName)
                 Kind.EQNARRAY -> parseEqnarray(envName)
                 Kind.SUBEQUATIONS -> parseSubequations()

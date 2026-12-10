@@ -198,6 +198,40 @@ class MathMLVisitor : BaseLatexVisitor<String>() {
         }
     }
 
+    override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): String =
+        "<mstyle displaystyle=\"true\">${buildTable(node.rows)}</mstyle>"
+
+    override fun visitDiagramConnector(node: LatexNode.DiagramConnector): String {
+        val first = node.firstLabel?.let { visit(it) }
+        val second = node.secondLabel?.let { visit(it) }
+        return when (node.kind) {
+            LatexNode.DiagramConnector.Kind.NONE -> mrow("")
+            LatexNode.DiagramConnector.Kind.UP, LatexNode.DiagramConnector.Kind.DOWN, LatexNode.DiagramConnector.Kind.VERTICAL_EQUAL -> {
+                val symbol = when (node.kind) {
+                    LatexNode.DiagramConnector.Kind.UP -> "↑"
+                    LatexNode.DiagramConnector.Kind.DOWN -> "↓"
+                    else -> "‖"
+                }
+                fun side(label: String?) = label?.let { "<mstyle displaystyle=\"false\" scriptlevel=\"1\">$it</mstyle>" }.orEmpty()
+                mrow("${side(first)}<mo stretchy=\"true\" minsize=\"1.8em\" maxsize=\"1.8em\">$symbol</mo>${side(second)}")
+            }
+            else -> {
+                val symbol = when (node.kind) {
+                    LatexNode.DiagramConnector.Kind.RIGHT -> "→"
+                    LatexNode.DiagramConnector.Kind.LEFT -> "←"
+                    else -> "="
+                }
+                val arrow = "<mo stretchy=\"true\" minsize=\"${escapeXml(node.minWidth)}\">$symbol</mo>"
+                when {
+                    first != null && second != null -> "<munderover>$arrow$second$first</munderover>"
+                    first != null -> "<mover>$arrow$first</mover>"
+                    second != null -> "<munder>$arrow$second</munder>"
+                    else -> arrow
+                }
+            }
+        }
+    }
+
     override fun visitArray(node: LatexNode.Array): String {
         return buildTable(node.rows, node.rowStretch, node.columnSep, node.tightColumnBoundaries, columnSpec = node.alignment)
     }

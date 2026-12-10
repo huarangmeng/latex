@@ -29,6 +29,7 @@ internal fun OpenTypeMathFont.stretchVerticalGlyph(
     codePoint: Int,
     fontSizePx: Float,
     minimumHeightPx: Float,
+    preferLargestVariant: Boolean = false,
 ): MathGlyphLayout? {
     if (glyphs == null || !fontSizePx.isFinite() || fontSizePx <= 0f ||
         !minimumHeightPx.isFinite() || minimumHeightPx < 0f ||
@@ -38,24 +39,29 @@ internal fun OpenTypeMathFont.stretchVerticalGlyph(
     val construction = variants(glyphId) ?: return null
     val scale = fontSizePx.toDouble() / unitsPerEm
     val axisHeightPx = (constants[OpenTypeMathConstant.AXIS_HEIGHT] * scale).toFloat()
-    val variant = construction.variants
-        .filter { it.advance * scale >= minimumHeightPx }
-        .minByOrNull { it.advance }
-    if (variant != null) {
-        val glyph = glyphs.glyph(variant.glyphId, fontSizePx) ?: return null
+    fun prepareAssembly(): MathGlyphLayout? {
+        val assembly = construction.assembly ?: return null
+        val plan = planGlyphAssembly(assembly, minConnectorOverlap, minimumHeightPx / scale) ?: return null
+        val cache = mutableMapOf<Int, OpenTypeGlyph>()
+        val resolved = plan.parts.map { part ->
+            cache.getOrPut(part.glyphId) { glyphs.glyph(part.glyphId, fontSizePx) ?: return null }
+        }
         return verticalGlyphLayout(
-            listOf(glyph), doubleArrayOf(0.0), scale, axisHeightPx,
-            (italicCorrection(variant.glyphId) * scale).toFloat(),
+            resolved, plan.origins, scale, axisHeightPx, (assembly.italicCorrection * scale).toFloat(),
         )
     }
-    val assembly = construction.assembly ?: return null
-    val plan = planGlyphAssembly(assembly, minConnectorOverlap, minimumHeightPx / scale) ?: return null
-    val cache = mutableMapOf<Int, OpenTypeGlyph>()
-    val resolved = plan.parts.map { part ->
-        cache.getOrPut(part.glyphId) { glyphs.glyph(part.glyphId, fontSizePx) ?: return null }
+
+    val variant = construction.variants
+        .filter { it.advance * scale >= minimumHeightPx }
+        .minByOrNull { it.advance } ?: run {
+        prepareAssembly()?.let { return it }
+        if (!preferLargestVariant) return null
+        construction.variants.filter { it.glyphId != glyphId }.maxByOrNull { it.advance } ?: return null
     }
+    val glyph = glyphs.glyph(variant.glyphId, fontSizePx) ?: return null
     return verticalGlyphLayout(
-        resolved, plan.origins, scale, axisHeightPx, (assembly.italicCorrection * scale).toFloat(),
+        listOf(glyph), doubleArrayOf(0.0), scale, axisHeightPx,
+        (italicCorrection(variant.glyphId) * scale).toFloat(),
     )
 }
 

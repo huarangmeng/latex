@@ -611,6 +611,14 @@ internal class ParseSession(
         }
     }
 
+    override fun parseNestedMathList(isTerminator: (LatexToken?) -> Boolean): List<LatexNode> {
+        val outerLevels = levels
+        // A CD cell or label can add a group below the diagram or connector.
+        levels++
+        deepestLevel = maxOf(deepestLevel, levels)
+        return try { parseMathList(isTerminator = isTerminator) } finally { levels = outerLevels }
+    }
+
     private fun parseMathList(
         checkpoints: MutableList<ExpressionCheckpoint>? = null,
         isTerminator: (LatexToken?) -> Boolean,

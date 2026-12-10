@@ -25,6 +25,7 @@ package com.hrm.latex.renderer.layout.measurer
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
@@ -48,6 +49,7 @@ import com.hrm.latex.renderer.utils.FontResolver
 import com.hrm.latex.renderer.utils.InkBoundsEstimator
 import com.hrm.latex.renderer.utils.MathConstants
 import com.hrm.latex.renderer.utils.MathFontUtils
+import com.hrm.latex.renderer.utils.prepareBundledGlyphOutline
 import com.hrm.latex.renderer.utils.parseDimension
 import com.hrm.latex.renderer.utils.spaceWidthPx
 import kotlin.math.max
@@ -424,12 +426,28 @@ internal class TextContentMeasurer : NodeMeasurer {
                 }
             }
         }
+        // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
+        val rawFont = fontBytes?.takeUnless {
+            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
+        }
+        val keepLineBox = context.layoutHints.keepTextLineBox
+        if (keepLineBox && rawFont != null && text.length == 1 && !context.inTextMode &&
+            context.fontFamilies?.hasBundledTextMetrics == true &&
+            (context.fontWeight == null || context.fontWeight == FontWeight.Normal) &&
+            (fontRole == MathFontRole.MATH_ITALIC || fontRole == MathFontRole.ROMAN)
+        ) {
+            // Do not measure one outline and then ask Compose to select and synthesize another face.
+            prepareBundledGlyphOutline(text, fontSizePx, rawFont)?.let { glyph ->
+                val run = PreparedMathRun(glyph.advance, glyph.bounds, italicCorrection) { color, x, y ->
+                    translate(left = x, top = y) { drawPath(glyph.path, color) }
+                }
+                return preparedRunLayout(run, context)
+            }
+        }
         val result = measurer.measure(AnnotatedString(text), context.textStyle())
         val baseWidth = result.size.width.toFloat()
-        // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
-        val precise = fontBytes?.takeUnless {
-            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
-        }?.let {
+        val width = baseWidth + if (keepLineBox) maxOf(0f, italicCorrection) else italicCorrection
+        val precise = rawFont?.takeUnless { keepLineBox }?.let {
             InkBoundsEstimator.measurePrecise(
                 text = text,
                 fontSizePx = fontSizePx,
@@ -450,7 +468,7 @@ internal class TextContentMeasurer : NodeMeasurer {
         } else null
 
         return NodeLayout(
-            width = baseWidth + italicCorrection,
+            width = width,
             height = height,
             baseline = baseline,
             italicCorrection = italicCorrection,

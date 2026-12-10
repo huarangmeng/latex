@@ -23,14 +23,14 @@
 
 package com.hrm.latex.renderer.layout.measurer
 
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
-import com.hrm.latex.renderer.model.textStyle
 import com.hrm.latex.renderer.utils.DelimiterRenderer
 import com.hrm.latex.renderer.utils.FontResolver
 import com.hrm.latex.renderer.utils.LayoutUtils
@@ -70,7 +70,8 @@ internal class DelimiterMeasurer : NodeMeasurer {
             )
 
             is LatexNode.ManualSizedDelimiter -> measureManualSizedDelimiter(
-                node,
+                node.delimiter,
+                node.size,
                 context,
                 measurer,
                 density
@@ -196,41 +197,56 @@ internal class DelimiterMeasurer : NodeMeasurer {
      * - \bigg (2.4) → Size3
      * - \Bigg (3.0) → Size4
      */
-    private fun measureManualSizedDelimiter(
-        node: LatexNode.ManualSizedDelimiter,
+    internal fun measureManualSizedDelimiter(
+        delimiter: String,
+        scaleFactor: Float,
         context: RenderContext,
         measurer: TextMeasurer,
-        density: Density
+        density: Density,
+        fixedGlyph: Boolean = false
     ): NodeLayout {
-        val delimiter = node.delimiter
-        val scaleFactor = node.size
-
         val fontSizePx = with(density) { context.fontSize.toPx() }
         val axisHeight = LayoutUtils.getAxisHeight(density, context, measurer)
-        DelimiterRenderer.measureConstructed(
-            delimiter = delimiter,
-            context = context,
-            measurer = measurer,
-            targetHeight = fontSizePx * scaleFactor,
-            density = density
-        )?.let { return centerOnAxis(it, axisHeight) }
+        if (fixedGlyph) {
+            context.mathFontProvider?.prepareSingleGlyph(
+                delimiter, MathFontRole.DELIMITER, fontSizePx * scaleFactor, FontWeight.Normal, FontStyle.Normal,
+            )?.let { glyph ->
+                val ink = glyph.inkBoundsPx
+                if (!ink.isEmpty) {
+                    val inset = -minOf(0f, ink.left)
+                    return NodeLayout(inset + maxOf(glyph.advancePx, ink.right), ink.height, ink.height / 2f + axisHeight) { x, y ->
+                        glyph.draw(this, context.color, x + inset, y - ink.top)
+                    }
+                }
+            }
+        } else {
+            DelimiterRenderer.measureConstructed(
+                delimiter = delimiter,
+                context = context,
+                measurer = measurer,
+                targetHeight = fontSizePx * scaleFactor,
+                density = density
+            )?.let { return centerOnAxis(it, axisHeight) }
+        }
 
         val glyph = FontResolver.resolveDelimiterGlyph(delimiter, context.fontFamilies)
 
-        // 直接用对应的 Size 字体，不放大 fontSize
-        val fontFamily = FontResolver.manualDelimiterFont(context.fontFamilies, scaleFactor)
+        // KaTeX Size2 has no standalone vertical arrows; use Main at the requested fixed size.
+        val sizeLevel = if (fixedGlyph) 1f else scaleFactor
+        val fontFamily = FontResolver.manualDelimiterFont(context.fontFamilies, sizeLevel)
             ?: context.fontFamily
         val delimiterStyle = context.copy(
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
+            fontSize = if (fixedGlyph) context.fontSize * scaleFactor else context.fontSize,
+            fontStyle = FontStyle.Normal,
             fontFamily = fontFamily,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal
+            fontWeight = FontWeight.Normal
         )
 
         val bytes = when {
-            scaleFactor <= 1.0f -> context.fontFamilies?.mainBytes
-            scaleFactor <= 1.2f -> context.fontFamilies?.size1Bytes
-            scaleFactor <= 1.8f -> context.fontFamilies?.size2Bytes
-            scaleFactor <= 2.4f -> context.fontFamilies?.size3Bytes
+            sizeLevel <= 1.0f -> context.fontFamilies?.mainBytes
+            sizeLevel <= 1.2f -> context.fontFamilies?.size1Bytes
+            sizeLevel <= 1.8f -> context.fontFamilies?.size2Bytes
+            sizeLevel <= 2.4f -> context.fontFamilies?.size3Bytes
             else -> context.fontFamilies?.size4Bytes
         }
         val measured = DelimiterRenderer.measureText(

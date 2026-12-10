@@ -22,6 +22,9 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+
 /**
  * 字形精确墨水边界。
  *
@@ -50,7 +53,14 @@ class GlyphBounds(
         this(ascentPx, descentPx, inkWidth, -ascentPx, descentPx)
 
     val inkHeight: Float get() = ascentPx + descentPx
+
+    internal var outline: BundledGlyphOutline? = null
 }
+
+/** 同一个可信字体的轮廓、墨迹边界及基线原点；测量后直接绘制该轮廓。 */
+internal class BundledGlyphOutline(val path: Path, val bounds: Rect, val advance: Float)
+
+internal expect fun prepareBundledGlyphOutline(text: String, fontSizePx: Float, fontBytes: ByteArray): BundledGlyphOutline?
 
 /**
  * 使用平台原生 API 测量字形的精确墨水边界。

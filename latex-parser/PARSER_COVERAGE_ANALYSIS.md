@@ -199,7 +199,8 @@
 - ✅ `array` 数组环境（更通用的表格）
 - ✅ `matrix*`, `pmatrix*`, `bmatrix*`, `Bmatrix*`, `vmatrix*`, `Vmatrix*` 及 `[l|c|r]` 对齐
 - ✅ `smallmatrix*`, `subarray` 紧凑矩阵环境
-- ✅ `\arraystretch`、`\arraycolsep`、`\setlength{\arraycolsep}{...}` 控制行列间距，`\hdashline` 绘制虚线；同步布局与导出。长度赋值仅覆盖 arraycolsep。
+- ✅ `\arraystretch`、`\arraycolsep`、`\setlength{\arraycolsep}{...}` 控制行列间距，`\hdashline` 绘制虚线；同步布局与导出。
+- ✅ AMS `CD` 矩形交换图：`@>`、`@<`、`@A`、`@V` 各带两个可为空的标签，支持 `@)`、`@(`、`@=`、`@|`、`@\vert` 和 `@.`；支持有作用域的 `\minCDarrowwidth` 直赋及 `\setlength`。不包含斜箭头或 TikZ。
 
 ### ❌ 缺失
 - 无
@@ -552,7 +553,7 @@ x^{\sum_{i=1}^{n}}
 
 `LatexNode.NewCommand.definition` 和 `NewEnvironment.beginDef/endDef` 现在保存 `List<LatexToken>`，不再是 `List<LatexNode>`。声明没有可渲染子节点；需要检查定义内容的调用方应读取 token。`CustomCommand` / `CustomEnvironment` 同样改为保存 token 定义。这里没有保留双份数据或兼容转换。
 
-星号宏定义可识别，但本库没有 TeX 的段落 token/long 参数模型。颜色不覆盖完整 xcolor 混色语言，长度赋值仅覆盖 arraycolsep；不支持 catcode、寄存器运算、文件输入或完整 TeX 条件指令集。不能用命令数量宣称完整 TeX 兼容率。
+星号宏定义可识别，但本库没有 TeX 的段落 token/long 参数模型。颜色不覆盖完整 xcolor 混色语言，长度赋值覆盖 `\arraycolsep` 和 `\minCDarrowwidth`；不支持 catcode、寄存器运算、文件输入或完整 TeX 条件指令集。不能用命令数量宣称完整 TeX 兼容率。
 
 ### 展开机制与资源边界
 

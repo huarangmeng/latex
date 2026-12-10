@@ -120,6 +120,11 @@ object CursorCalculator {
         verticalPadding: Float
     ): CursorPosition? {
         if (layoutMap.size == 0) return null
+        layoutMap.positionedEntryAt(cursorOffset)?.let { entry ->
+            val range = checkNotNull(entry.node.sourceRange)
+            val fraction = (cursorOffset - range.start).toFloat() / range.length.coerceAtLeast(1)
+            return CursorPosition(entry.relX + entry.width * fraction + horizontalPadding, entry.relY + verticalPadding, entry.height)
+        }
 
         // 策略 1：复合节点子结构末尾（最高优先级）
         //
@@ -207,12 +212,12 @@ object CursorCalculator {
         val contentX = px - horizontalPadding
         val contentY = py - verticalPadding
 
-        val entry = layoutMap.hitTest(contentX, contentY)
-        if (entry == null) {
+        val hit = layoutMap.hitTest(contentX, contentY)
+        if (hit == null) {
             // 点击不在任何节点的矩形内 → 找最近的节点
             return hitTestNearestEntry(contentX, contentY, layoutMap, textLength)
         }
-
+        val entry = layoutMap.nearestPositionedChild(hit, contentX, contentY) ?: hit
         val range = entry.node.sourceRange ?: return textLength
 
         // 对复合节点做子结构 hit-test

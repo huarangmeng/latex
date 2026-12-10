@@ -495,6 +495,14 @@ private fun MutableList<SyntaxCoverageCase>.environmentsAndGrammar() {
     environments<LatexNode.Cases>("cases cases* dcases dcases* rcases rcases*")
     environments<LatexNode.Environment>("equation equation* displaymath")
     environments<LatexNode.TextDirection>("RTL LTR")
+    environments<LatexNode.CommutativeDiagram>("CD") {
+        assertEquals(listOf(3, 3, 3), it.rows.map(List<LatexNode>::size))
+        assertEquals(LatexNode.DiagramConnector.Kind.DOWN, assertIs<LatexNode.DiagramConnector>(it.rows[1][0]).kind)
+    }
+    example("cd/arrow-width", "minCDarrowwidth") {
+        val cd = it.document.children.filterIsInstance<LatexNode.CommutativeDiagram>().single()
+        assertEquals("40pt", assertIs<LatexNode.DiagramConnector>(cd.rows[0][1]).minWidth)
+    }
     environments<LatexNode.ProofTree>(
         "prooftree"
     ) {

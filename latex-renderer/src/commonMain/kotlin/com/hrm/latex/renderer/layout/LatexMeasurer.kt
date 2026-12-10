@@ -34,6 +34,7 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.measurer.AccentMeasurer
 import com.hrm.latex.renderer.layout.measurer.BigOperatorMeasurer
 import com.hrm.latex.renderer.layout.measurer.BinomialMeasurer
+import com.hrm.latex.renderer.layout.measurer.CommutativeDiagramMeasurer
 import com.hrm.latex.renderer.layout.measurer.DelimiterMeasurer
 import com.hrm.latex.renderer.layout.measurer.ExtensibleArrowMeasurer
 import com.hrm.latex.renderer.layout.measurer.FractionMeasurer
@@ -78,6 +79,7 @@ private object MeasurerRegistry {
         BigOperatorMeasurer(),
         BinomialMeasurer(),
         MatrixMeasurer(),
+        CommutativeDiagramMeasurer(),
         ProofTreeMeasurer(),
         AccentMeasurer(),
         TextAccentMeasurer(),
@@ -404,14 +406,34 @@ private fun assembleInlineRow(
     }
     val rowAscent = ascent
     val isRtl = context.textDirection == TextDirection.RTL
+    val positionedChildren = if ((start until end).any { layouts[it].childPlacements.isNotEmpty() }) {
+        buildList {
+            forEachInlinePlacement(layouts, metrics, start, end, width, rowAscent, isRtl) { index, x, y ->
+                if (layouts[index].childPlacements.isNotEmpty()) {
+                    add(PositionedNodeLayout(nodes[index], layouts[index], x, y))
+                }
+            }
+        }
+    } else emptyList()
     if (layoutMap != null) {
         var owner: LatexNode? = null
         var left = 0f
         var top = 0f
         var right = 0f
         var bottom = 0f
+        var ownerChildren: MutableList<PositionedNodeLayout>? = null
         fun flushOwner() {
-            owner?.let { layoutMap.add(it, left, top, right - left, bottom - top, rowAscent - top) }
+            val current = owner ?: return
+            val entry = NodeLayoutEntry(current, left, top, right - left, bottom - top, rowAscent - top)
+            layoutMap.add(entry)
+            ownerChildren?.forEach { child ->
+                if (child.node === current) {
+                    layoutMap.appendChildren(entry, child.layout, child.x, child.y)
+                } else {
+                    layoutMap.appendChild(entry, child, 0f, 0f)
+                }
+            }
+            ownerChildren = null
         }
         forEachInlinePlacement(layouts, metrics, start, end, width, rowAscent, isRtl) { index, x, y ->
             val child = layouts[index]
@@ -429,6 +451,10 @@ private fun assembleInlineRow(
                 right = maxOf(right, x + child.width)
                 bottom = maxOf(bottom, y + child.height)
             }
+            if (child.childPlacements.isNotEmpty()) {
+                val placements = ownerChildren ?: mutableListOf<PositionedNodeLayout>().also { ownerChildren = it }
+                placements.add(PositionedNodeLayout(nodes[index], child, x, y))
+            }
         }
         flushOwner()
     }
@@ -440,7 +466,7 @@ private fun assembleInlineRow(
         forEachInlinePlacement(layouts, metrics, start, end, width, rowAscent, isRtl) { index, x, y ->
             layouts[index].draw(this, originX + x, originY + y)
         }
-    }
+    }.also { it.childPlacements = positionedChildren }
 }
 
 /** 内联遍历使测量与绘制共用坐标计算，无需为每行保存两份位置数组。 */
@@ -481,6 +507,14 @@ private fun <T> stackLines(
     }
     return NodeLayout(width, height, layouts.firstOrNull()?.baseline ?: 0f) { x, y ->
         for (i in layouts.indices) layouts[i].draw(this, x, y + positions[i])
+    }.also { result ->
+        if (layouts.any { it.childPlacements.isNotEmpty() }) {
+            result.childPlacements = buildList {
+                for (i in layouts.indices) for (child in layouts[i].childPlacements) {
+                    add(child.copy(y = child.y + positions[i]))
+                }
+            }
+        }
     }
 }
 
