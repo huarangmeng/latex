@@ -127,6 +127,29 @@ class AccessibilityVisitor : BaseLatexVisitor<String>() {
         return "${bracket}$rows by $cols matrix: $body"
     }
 
+    override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): String =
+        "commutative diagram: " + node.rows.mapIndexed { index, row ->
+            "row ${index + 1}: " + row.map { visit(it) }.filter { it.isNotBlank() }.joinToString(", ")
+        }.joinToString("; ")
+
+    override fun visitDiagramConnector(node: LatexNode.DiagramConnector): String {
+        val direction = when (node.kind) {
+            LatexNode.DiagramConnector.Kind.RIGHT -> "right arrow"
+            LatexNode.DiagramConnector.Kind.LEFT -> "left arrow"
+            LatexNode.DiagramConnector.Kind.UP -> "up arrow"
+            LatexNode.DiagramConnector.Kind.DOWN -> "down arrow"
+            LatexNode.DiagramConnector.Kind.HORIZONTAL_EQUAL -> "horizontal double line"
+            LatexNode.DiagramConnector.Kind.VERTICAL_EQUAL -> "vertical double line"
+            LatexNode.DiagramConnector.Kind.NONE -> "no connector"
+        }
+        val vertical = node.kind == LatexNode.DiagramConnector.Kind.UP || node.kind == LatexNode.DiagramConnector.Kind.DOWN
+        return buildString {
+            append(direction)
+            node.firstLabel?.let { append(if (vertical) ", left: " else ", above: ").append(visit(it)) }
+            node.secondLabel?.let { append(if (vertical) ", right: " else ", below: ").append(visit(it)) }
+        }
+    }
+
     override fun visitArray(node: LatexNode.Array): String {
         val body = node.rows.mapIndexed { i, row ->
             "row ${i + 1}: " + row.joinToString(", ") { visit(it) }
@@ -171,6 +194,7 @@ class AccessibilityVisitor : BaseLatexVisitor<String>() {
         val accent = when (node.accentType) {
             LatexNode.Accent.AccentType.HAT -> "hat"
             LatexNode.Accent.AccentType.TILDE -> "tilde"
+            LatexNode.Accent.AccentType.WIDETILDE -> "wide tilde"
             LatexNode.Accent.AccentType.BAR -> "bar"
             LatexNode.Accent.AccentType.DOT -> "dot"
             LatexNode.Accent.AccentType.DDOT -> "double dot"

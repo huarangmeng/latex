@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -23,6 +24,9 @@ import com.hrm.latex.renderer.model.LatexTheme
 import com.hrm.latex.renderer.model.toContext
 import com.hrm.latex.renderer.layout.measurer.textAccentGlyph
 import com.hrm.latex.renderer.layout.measurer.BigOperatorMeasurer
+import com.hrm.latex.renderer.layout.measurer.AccentMeasurer
+import com.hrm.latex.renderer.model.systemLatexFontFamilies
+import kotlin.math.ceil
 import com.hrm.latex.renderer.model.MathStyle
 import com.hrm.latex.renderer.utils.AtomType
 import com.hrm.latex.renderer.utils.MathSpacing
@@ -138,6 +142,43 @@ class PlainTexRenderingTest {
         val strokedLetters = svg("""\text{\l\L}""")
         assertNotEquals(svg("""\text{lL}"""), strokedLetters)
         assertContains(strokedLetters, "stroke=")
+    }
+
+    @Test
+    fun wideTildeVectorCoversTheBaseAndKeepsItsInkInsideTheLayout() {
+        for (families in listOf(fonts, systemLatexFontFamilies())) {
+            for (em in listOf(16f, 40f)) for (bodyWidth in listOf(0f, 4f, 40f, 240f)) {
+                for (skewMu in listOf(-9f, 0f, 9f)) {
+                    var bodyPosition = Offset.Zero
+                    val node = LatexNode.Accent(LatexNode.Text("x"), LatexNode.Accent.AccentType.WIDETILDE,
+                        skewMu = skewMu)
+                    val layout = AccentMeasurer().measure(node, config.copy(fontSize = em.sp).toContext(false, families),
+                        measurer, density, measureNode = { _, _ -> error("Unexpected direct measurement") },
+                        measureGroup = { _, cramped ->
+                            assertTrue(cramped.isCramped)
+                            NodeLayout(bodyWidth, 30f, 24f) { x, y -> bodyPosition = Offset(x, y) }
+                        })
+                    val bitmap = ImageBitmap(ceil(layout.width).toInt() + 8, ceil(layout.height).toInt() + 8)
+                    CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap),
+                        Size(bitmap.width.toFloat(), bitmap.height.toFloat())) { layout.draw(this, 4f, 4f) }
+                    val pixels = bitmap.toPixelMap()
+                    val ink = buildList {
+                        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+                            if (pixels[x, y].alpha > 0.1f) add(Offset(x.toFloat(), y.toFloat()))
+                        }
+                    }
+                    assertTrue(ink.isNotEmpty())
+                    val left = ink.minOf { it.x }
+                    val right = ink.maxOf { it.x }
+                    assertEquals(maxOf(bodyWidth, em * 0.5f), right - left + 1f, 2f)
+                    assertEquals(em * skewMu / 18f, (left + right + 1f) / 2f - bodyPosition.x - bodyWidth / 2f, 1f)
+                    assertTrue(ink.all { it.x >= 4f && it.x < 4f + ceil(layout.width) && it.y >= 4f })
+                    assertTrue(ink.maxOf { it.y } < bodyPosition.y, "The wave must sit above the base")
+                    assertEquals(layout.baseline, bodyPosition.y - 4f + 24f, 0.001f)
+                    assertEquals(6f, layout.height - layout.baseline, 0.001f)
+                }
+            }
+        }
     }
 
     @Test

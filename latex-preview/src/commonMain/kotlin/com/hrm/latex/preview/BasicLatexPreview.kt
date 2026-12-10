@@ -111,6 +111,14 @@ val basicLatexPreviewGroups = listOf(
                 """\TeX\quad\LaTeX\quad\KaTeX\qquad x\Coloneqq y\quad a\simcolon b\quad\varlimsup_{n\to\infty}a_n"""),
             PreviewItem("14", "Image alternative text and HTML color",
                 """\htmlStyle{color: red;}{x+1}\quad\includegraphics[height=1em,width=3em,alt=icon.png]{icon.png}"""),
+            PreviewItem("15", "AMS commutative diagram",
+                """\begin{CD}
+                    A @>f>g> B @<h<< C \\
+                    @V{\frac{1}{x_i}}VaV @. @AbAcA \\
+                    D @= E @>>> F \\
+                    @| @\vert @VVV \\
+                    G @<<< H @= I
+                    \end{CD}""".trimIndent()),
         )
     ),
     PreviewGroup(
@@ -431,6 +439,10 @@ val basicLatexPreviewGroups = listOf(
             PreviewItem("17", "Stacked annotation above", "A \\overset{?}{=} B"),
             PreviewItem("18", "Stacked annotation below", "\\underset{n \\to \\infty}{\\lim} f(x)"),
             PreviewItem("19", "stackrel", "x \\stackrel{def}{=} y + 1"),
+            PreviewItem("nested-arrow-labels", "Nested arrow labels: upper vs cramped lower",
+                """\xrightarrow[x^{y^z}]{x^{y^z}}\quad A^{\xrightarrow[x^2]{x^2}}"""),
+            PreviewItem("nested-stack-labels", "Nested operator-limit annotations",
+                """\overset{x^{y^z}}{\underset{x^{y^z}}{X}}\quad A^{\stackrel{x^2}{=}}"""),
             PreviewItem(
                 "20",
                 "Arrows with stacked annotations",
@@ -481,6 +493,12 @@ val basicLatexPreviewGroups = listOf(
                 """\text{\'{e} \`{a} \^{o} \~{n} \={a} \u{a} \.{z} \"{o} \r{a} \H{o} \v{c} \t{oo}}"""),
             PreviewItem("47", "Text accents below, dotless bases, and styles",
                 """\text{\d{a}\ \b{b}\ \c{c}\ \'{\i}\ \textbf{\'{E}}\ \textit{\v{S}}\ \l\L}"""),
+            PreviewItem("48", "Tilde and wide tilde",
+                """\tilde{x}\quad\widetilde{x}\quad\tilde{abcdefgh}\quad\widetilde{abcdefgh}"""),
+            PreviewItem("49", "Wide tilde with nested accents and scripts",
+                """\widetilde{\widetilde{AB}+\tilde{x}}_i^2\quad x^{\widetilde{AB}}_{\widetilde{xy}}"""),
+            PreviewItem("50", "Wide tilde over fractions and shifted bases",
+                """\widetilde{\frac{a+b}{c+d}}\quad\skew{-4}\widetilde{AB}\quad\skew4\widetilde{AB}"""),
         )
     ),
     PreviewGroup(
@@ -536,6 +554,8 @@ val basicLatexPreviewGroups = listOf(
             PreviewItem("20", "Invisible vertical extent", "\\left(\\vphantom{\\frac{a}{b}} x\\right)"),
             PreviewItem("21", "Invisible horizontal extent", "a + \\hphantom{bbb} + c"),
             PreviewItem("22", "Multiline conditions", "\\sum_{\\substack{i<n \\\\ j<m}} x_{ij}"),
+            PreviewItem("substack-script-style", "Substack keeps scriptstyle inside limits",
+                """\sum_{\substack{i=1\\j^2<n}}x_{ij}\quad\substack{i=1\\j^2<n}"""),
             PreviewItem("23", "Framed text", "\\fbox{Important}"),
             PreviewItem("24", "Framed math", "\\fbox{x^2 + y^2 = r^2}"),
             PreviewItem("25", "fbox vs boxed", "\\fbox{a} \\quad \\boxed{a}"),
@@ -591,6 +611,12 @@ val basicLatexPreviewGroups = listOf(
             PreviewItem("5", "Prescripts", "\\prescript{A}{Z}{X}"),
             PreviewItem("6", "Isotope prescripts", "\\prescript{235}{92}{U}"),
             PreviewItem("7", "Partial prescripts", "\\prescript{14}{}{C}"),
+            PreviewItem("sideset-display-style", "Sideset keeps its display-style operator",
+                """\sideset{_{i^2}^{j^2}}{_k^l}{\sum}\quad A^{\sideset{_{i^2}^{j^2}}{_k^l}{\sum}}"""),
+            PreviewItem("nested-tensor-scripts", "Tensor indices follow the surrounding script level",
+                """\tensor{T}{^{i^2}_{j^2}}\quad A^{\tensor{T}{^{i^2}_{j^2}}}"""),
+            PreviewItem("nested-prescripts", "Prescripts use explicit non-cramped script boxes",
+                """\prescript{x^{y^z}}{x^{y^z}}{X}\quad A^{\prescript{x^2}{x^2}{X}}"""),
             PreviewItem("8", "Centered zero-width overlap", "\\sum_{\\mathclap{1 \\le i \\le n}} x_i"),
             PreviewItem("9", "Right zero-width overlap", "\\mathrlap{\\overbrace{\\phantom{abc}}}abc"),
             PreviewItem("10", "Left zero-width overlap", "abc\\mathllap{\\underbrace{\\phantom{abc}}}"),
@@ -1431,6 +1457,10 @@ val basicLatexPreviewGroups = listOf(
                         config = LatexConfig(fontFamilies = fonts)
                     )
                 }
+            ),
+            PreviewItem(
+                "7", "Missing-glyph fallback (host fonts)",
+                """中文\quad x中g\quad\frac{中文}{x中g}\quad\text{\d{中}}"""
             ),
         )
     ),

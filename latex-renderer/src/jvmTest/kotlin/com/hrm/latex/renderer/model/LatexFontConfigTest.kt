@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.renderer.export.LatexExporterState
+import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.measure.LatexMeasurerState
@@ -35,6 +36,30 @@ class LatexFontConfigTest {
     private val formula = "\\text{WWWWiiii}"
 
     @Test
+    fun publishedConstructorAndCopyDescriptorsStillLink() {
+        val parameters = arrayOf(
+            Long::class.javaPrimitiveType!!, LatexTheme::class.java, LineBreakingConfig::class.java,
+            HighlightConfig::class.java, Boolean::class.javaPrimitiveType!!, Function3::class.java,
+            Function1::class.java, Boolean::class.javaPrimitiveType!!, LatexFontFamilies::class.java, Map::class.java
+        )
+        val marker = Class.forName("kotlin.jvm.internal.DefaultConstructorMarker")
+        LatexConfig::class.java.getConstructor(*parameters, marker)
+        val constructor = LatexConfig::class.java.getConstructor(*parameters, Int::class.javaPrimitiveType, marker)
+        val defaults = constructor.newInstance(0L, null, null, null, false, null, null, false, null, null, 1023, null) as LatexConfig
+        assertEquals(LatexConfig(), defaults)
+
+        val provider = MathFontProviderFactory.create(serif)
+        val original = LatexConfig(fontSize = 32.sp, fontFamilies = serif, mathFontProvider = provider)
+        LatexConfig::class.java.getMethod("copy-6Vu8dJo", *parameters)
+        val copy = LatexConfig::class.java.getMethod(
+            "copy-6Vu8dJo\$default", LatexConfig::class.java, *parameters, Int::class.javaPrimitiveType, Any::class.java
+        )
+        val copied = copy.invoke(null, original, 0L, null, null, null, false, null, null, false, null, null, 1023, null) as LatexConfig
+        assertEquals(original, copied)
+        assertSame(provider, copied.mathFontProvider)
+    }
+
+    @Test
     fun configuredFontsOverrideFallbackAndItsCachedProvider() {
         val context = LatexConfig(fontFamilies = monospace).toContext(
             isDark = false,
@@ -48,6 +73,21 @@ class LatexFontConfigTest {
             FontFamily.Monospace,
             assertNotNull(context.mathFontProvider).fontFamilyFor(MathFontRole.ROMAN)
         )
+    }
+
+    @Test
+    fun explicitMetricsProviderSurvivesContextCreation() {
+        val defaults = MathFontProviderFactory.create(serif)
+        val provider = object : MathFontProvider by defaults {
+            override fun axisHeight(fontSizePx: Float) = fontSizePx * 0.3f
+        }
+        val context = LatexConfig(fontFamilies = serif, mathFontProvider = provider).toContext(
+            isDark = false,
+            fontFamilies = monospace,
+            provider = MathFontProviderFactory.create(monospace)
+        )
+        assertSame(provider, context.mathFontProvider)
+        assertEquals(6f, provider.axisHeight(20f))
     }
 
     @Test

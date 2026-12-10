@@ -89,12 +89,14 @@
 <details>
 <summary><b>装饰符号（42+）</b> — 重音、取消线、可扩展箭头、堆叠、括号标注</summary>
 
-- **重音符号**：原有重音外，支持 `\widecheck`, `\overparen`, `\underparen`
+- **重音符号**：原有重音外，支持 `\widetilde`, `\widecheck`, `\overparen`, `\underparen`
 - **大括号标注**：`\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **箭头装饰**：`\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **取消线**：`\cancel`, `\bcancel`（反向）, `\xcancel`（交叉）
 - **可扩展箭头与等号**：`\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **堆叠**：`\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` 使用独立的 `AccentType.WIDETILDE` 语义，与固定大小的 `\tilde` 区分。默认复用现有矢量装饰路径，使波浪宽度跟随底字，不拉伸普通字体字形，也不要求字体专用变体。嵌套重音、上下标、分式和 `\skew` 在 Compose、PNG 与 SVG 中共用排版；MathML 显式标记可伸缩重音，无障碍描述为 “wide tilde”，编辑器源码回写保留命令。新枚举值追加于末尾，保留已有重音的 ordinal；外部穷尽 `when` 需补充该分支。
 </details>
 
 <details>
@@ -126,17 +128,20 @@
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$`（行内）, `$$...$$`（展示）。分母、根式、下标等位置会自动使用 cramped 样式；也支持 `\cramped{...}`、`\cramped[\scriptstyle]{...}` 和 LuaTeX 的四个 `\cramped...style` 命令。
 
+箭头标注、堆叠标注及张量指标会转换数学样式，嵌套上下标和 `\mathchoice` 因而使用正确级别；下方标注/指标使用 cramped 样式。`\substack` 每行显式使用非 cramped 的 `\scriptstyle`，放入上下限不会再次缩小。AMS `\sideset` 使用展示样式的运算符及 script 样式的四角标注；mathtools `\prescript` 的两个参数盒均选择下一级字号并保持非 cramped。
+
 数学模式中的 `-` 使用减号字形（−，U+2212），上下标中也一样；二元减法和一元负号遵循各自的 TeX 间距规则。`\text{well-known}` 等文本命令保留原始连字符。
 </details>
 
 <details>
-<summary><b>环境（21）</b> — 对齐、分段、矩阵、表格</summary>
+<summary><b>环境</b> — 对齐、分段、矩阵、表格及 AMS 交换图</summary>
 
 - **公式环境**：`equation(*)`, `displaymath`
 - **对齐环境**：`align(*)`, `aligned`, `flalign(*)`, `alignat(*)`, `alignedat`
 - **居中环境**：`gather(*)`, `gathered`
 - **分段函数**：`cases`, `dcases`（displaystyle）, `rcases`（右花括号）及星号形式
 - **多行/分割**：`split`, `multline(*)`
+- **交换图**：AMS `CD` 矩形交换图，支持四向箭头、每边两个标签、双线、空连接及带作用域的 `\minCDarrowwidth`。不包含 `tikz-cd`。
 - **其他**：`eqnarray(*)`, `subequations`, `tabular`（l/c/r 列对齐）
 - **行控制与编号**：`\\`, `\cr`, `\intertext`, `\shortintertext`, `\notag`, `\nonumber`, `\tag`/`\tag*`, `\label`/`\ref`/`\eqref`
 
@@ -287,11 +292,23 @@ commonMain.dependencies {
 支持不引入或 exclude 字体模块：资源不存在或加载失败时安全回退到系统字体，不会因此崩溃。
 一次失败后不再重试，直到进程重启。Web 应用需要确保首次请求字体时资源已可访问。
 
+KaTeX 不覆盖所有字符（例如中文）。Skia 平台遇到缺字时，墨迹测量会保留 Compose
+实际文本布局，不按原字体的 `.notdef` 方框裁剪。具体回退外观仍取决于宿主可用字体，
+库不会额外打包中文字体。
+
 显式设置 `LatexConfig.fontFamilies` 的优先级最高，且会跳过自动加载。
 例如 `LatexConfig(fontFamilies = systemLatexFontFamilies())` 始终使用系统字体；
 `systemLatexFontFamilies` 位于 `com.hrm.latex.renderer.model` 包中。
 将同一份 config 传给 `LatexAutoWrap`、`LatexEditor`、`rememberLatexMeasurer` 和
 `rememberLatexExporter`，即可保持字体一致。
+
+### 可选 OpenType MATH 度量（草稿）
+
+`latex-fonts-opentype` 为宿主自行加载的 NCM、STIX 等字体提供有界 MATH/cmap 解析、数学字母映射及可注入的 `MathFontProvider`。默认 renderer 不依赖该模块；不配置 `LatexConfig.mathFontProvider` 时仍使用既有 KaTeX 排版。
+
+字体和 provider 应成对配置，测量、绘制、编辑器及导出复用同一份 `LatexConfig`。Markdown 宿主可直接传递该配置，无需增加特定字体的 Markdown AST 或第二套正文引擎。
+
+本版接入核心脚本缩放、根指数位置、无横线分式／stack 度量，以及可选的纵向变体／assembly：Skia 与 Android 目标使用真实 glyph 路径，定界符与展示模式大算子共用准备结果；非 KaTeX 重音使用实际字形的附着点和墨迹边界。可选横向变体／拼装支持 `\widehat`、`\widetilde`、上下大括号及简单左右带标签箭头；无覆盖、有限变体不足、连接不合法或无字形源时仍使用既有自绘回退。Android 使用平台 Typeface/Paint 路径与内部字形访问字体，不引入 JNI 或另一套字体引擎。有界数学 run 的墨迹与绘制共用准备结果；不支持的 run 及旧的外部字体配置保留 Compose 完整行框。右侧 MathKern 仅用于平台确认身份的真实单数学 glyph（两种双脚本顺序及局部嵌套）：先确定垂直位置，再按标准取两高度角 kern 和的最小值，负 kern 外伸计入边界。普通文本、fallback 和复合盒保持旧路径。根号连接、复杂箭头与完整数学 shaping 尚未接入。**这不是完整 OpenType 数学排版支持，编译、测试覆盖和真实字体验收需按平台分别确认。** 详细用法和边界见[可选模块说明](latex-fonts-opentype/README.md)。
 
 ### 主题配置
 

@@ -22,6 +22,8 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.asComposePath
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
@@ -44,6 +46,16 @@ actual fun measureGlyphBounds(
     fontSizePx: Float,
     fontBytes: ByteArray,
     fontWeightValue: Int
+): GlyphBounds? = measureNativeGlyphBounds(text, fontSizePx, fontBytes, prepareOutline = false)
+
+internal actual fun prepareBundledGlyphOutline(text: String, fontSizePx: Float, fontBytes: ByteArray): BundledGlyphOutline? =
+    measureNativeGlyphBounds(text, fontSizePx, fontBytes, prepareOutline = true)?.outline
+
+private fun measureNativeGlyphBounds(
+    text: String,
+    fontSizePx: Float,
+    fontBytes: ByteArray,
+    prepareOutline: Boolean,
 ): GlyphBounds? {
     if (text.isEmpty() || text.hasLoneSurrogate()) return null
 
@@ -51,7 +63,8 @@ actual fun measureGlyphBounds(
         glyphTypefaceCache.withValue(fontBytes) { typeface ->
             Font(typeface, fontSizePx).use { font ->
                 val glyphIds = font.getStringGlyphs(text)
-                if (glyphIds.isEmpty()) return@use null
+                // glyph 0 is this face's .notdef, not the glyph Compose selects via fallback.
+                if (glyphIds.isEmpty() || glyphIds.any { it.toInt() == 0 }) return@use null
 
                 val glyphBoundsArray = font.getBounds(glyphIds)
                 if (glyphBoundsArray.isEmpty()) return@use null
@@ -72,7 +85,15 @@ actual fun measureGlyphBounds(
                 val descentPx = maxBottom.coerceAtLeast(0f)
                 val inkWidth = font.measureTextWidth(text)
 
-                GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom)
+                GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom).also { bounds ->
+                    if (prepareOutline) {
+                        glyphIds.singleOrNull()?.let { font.getPath(it) }?.let { path ->
+                            val ink = path.computeTightBounds()
+                            if (ink.isEmpty) path.close() else bounds.outline = BundledGlyphOutline(path.asComposePath(),
+                                ComposeRect(ink.left, ink.top, ink.right, ink.bottom), inkWidth)
+                        }
+                    }
+                }
             }
         }
     } catch (e: Exception) {

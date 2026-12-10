@@ -50,6 +50,7 @@ include(":latex-base")
 include(":latex-parser")
 include(":latex-renderer")
 include(":latex-fonts-katex")
+include(":latex-fonts-opentype")
 
 // Preview 模块（仅用于本地预览，不参与sdk打包）
 include(":latex-preview")

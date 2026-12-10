@@ -244,6 +244,31 @@ class LatexPrinter : BaseLatexVisitor<String>() {
         return ""
     }
     
+    override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): String {
+        output.append("CD\n")
+        indent++
+        node.rows.forEachIndexed { index, row ->
+            printIndent()
+            output.append("row $index: [")
+            row.forEachIndexed { column, cell ->
+                if (column > 0) output.append(", ")
+                visit(cell)
+            }
+            output.append("]\n")
+        }
+        indent--
+        return ""
+    }
+
+    override fun visitDiagramConnector(node: LatexNode.DiagramConnector): String {
+        output.append("Connector(${node.kind})[")
+        node.firstLabel?.let { visit(it) }
+        output.append(", ")
+        node.secondLabel?.let { visit(it) }
+        output.append("]")
+        return ""
+    }
+
     override fun visitArray(node: LatexNode.Array): String {
         output.append("Array(alignment=${node.alignment})\n")
         indent++

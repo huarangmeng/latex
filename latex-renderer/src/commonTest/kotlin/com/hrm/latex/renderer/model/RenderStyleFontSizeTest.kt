@@ -25,6 +25,8 @@ package com.hrm.latex.renderer.model
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontProvider
+import com.hrm.latex.renderer.font.katexMathFontProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -43,4 +45,51 @@ class RenderStyleFontSizeTest {
         assertEquals(18f, small.fontSize.value, 0.001f)
         assertEquals(49.76f, hugeInsideSmall.fontSize.value, 0.001f)
     }
+
+    @Test
+    fun providerScalesStayRelativeToTextAcrossEveryStyleEntry() {
+        val context = RenderContext(fontSize = 20.sp, color = Color.Black, mathFontProvider = provider(0.8f, 0.6f))
+        val script = context.toScriptStyle()
+        val scriptScript = script.toScriptStyle()
+
+        assertEquals(16f, script.fontSize.value, 0.001f)
+        assertEquals(12f, scriptScript.fontSize.value, 0.001f)
+        assertEquals(12f, scriptScript.toScriptStyle().fontSize.value, 0.001f)
+        assertEquals(20f, context.toFractionChildStyle().fontSize.value, 0.001f)
+        assertEquals(16f, context.toFractionChildStyle().toFractionChildStyle().fontSize.value, 0.001f)
+        assertEquals(12f, script.toFractionChildStyle().fontSize.value, 0.001f)
+        assertEquals(16f, context.toLimitStyle().fontSize.value, 0.001f)
+        assertEquals(12f, script.toLimitStyle().fontSize.value, 0.001f)
+        assertEquals(12f, context.applyMathStyle(LatexNode.MathStyle.MathStyleType.SCRIPT_SCRIPT).fontSize.value, 0.001f)
+        assertEquals(20f, scriptScript.applyMathStyle(LatexNode.MathStyle.MathStyleType.TEXT).fontSize.value, 0.001f)
+        assertEquals(14.4f, script.applyFontSize(LatexNode.FontSize.SizeType.SMALL).fontSize.value, 0.001f)
+        assertEquals(10.8f, script.applyFontSize(LatexNode.FontSize.SizeType.SMALL).toScriptStyle().fontSize.value, 0.001f)
+        assertEquals(12f, scriptScript.applyFontSize(LatexNode.FontSize.SizeType.NORMAL_SIZE).fontSize.value, 0.001f)
+    }
+
+    @Test
+    fun absentOrInvalidProviderScalesKeepDefaultRatiosAndNeverDivideByZero() {
+        val providers = listOf(null, katexMathFontProvider(systemLatexFontFamilies())) +
+            listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY).flatMap {
+                listOf(provider(it, 0.5f), provider(0.7f, it))
+            }
+        for (provider in providers) {
+            val context = RenderContext(fontSize = 20.sp, color = Color.Black, mathFontProvider = provider)
+            val script = context.toScriptStyle()
+            val scriptScript = script.toScriptStyle()
+            assertEquals(14f, script.fontSize.value, 0.001f)
+            assertEquals(10f, scriptScript.fontSize.value, 0.001f)
+            assertEquals(10f, scriptScript.toScriptStyle().fontSize.value, 0.001f)
+            assertEquals(20f, scriptScript.applyMathStyle(LatexNode.MathStyle.MathStyleType.TEXT).fontSize.value, 0.001f)
+        }
+    }
+
+    private fun provider(script: Float, scriptScript: Float): MathFontProvider =
+        object : MathFontProvider by katexMathFontProvider(systemLatexFontFamilies()) {
+            override fun scriptScaleFactor(scriptLevel: Int): Float = when (scriptLevel) {
+                0 -> 1f
+                1 -> script
+                else -> scriptScript
+            }
+        }
 }

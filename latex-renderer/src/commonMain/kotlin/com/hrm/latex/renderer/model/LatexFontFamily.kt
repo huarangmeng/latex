@@ -59,6 +59,9 @@ data class LatexFontFamilies(
     val size4Bytes: ByteArray? = null,
 
     ) {
+    // 仅内置加载器确认字体与精裁度量配套；copy 后的外部字体配置重新按未知来源处理。
+    internal var hasBundledTextMetrics: Boolean = false
+
     /** 根据字体类别获取对应的 FontFamily */
     fun getFont(category: String): FontFamily? = when (category) {
         "main" -> main

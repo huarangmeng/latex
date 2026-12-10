@@ -1228,6 +1228,10 @@ x\sb1\sp2
 \begin{RTL}text\end{RTL}
 @@ environment/LTR
 \begin{LTR}text\end{LTR}
+@@ environment/CD
+\begin{CD} A @>f>> B \\ @VgVV @AAhA \\ C @= D \end{CD}
+@@ cd/arrow-width
+\minCDarrowwidth=40pt\begin{CD} A @>>> B \end{CD}
 @@ environment/prooftree
 \begin{prooftree}\AXC{P}\AXC{Q}\RightLabel{rule}\dashedLine\BIC{R}\end{prooftree}
 @@ proof/UnaryInfC

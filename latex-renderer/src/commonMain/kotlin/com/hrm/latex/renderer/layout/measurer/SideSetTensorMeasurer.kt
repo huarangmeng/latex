@@ -29,7 +29,8 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.MathStyle
-import com.hrm.latex.renderer.model.shrink
+import com.hrm.latex.renderer.model.applyMathStyle
+import com.hrm.latex.renderer.model.toScriptStyle
 import com.hrm.latex.renderer.utils.MathConstants
 import kotlin.math.max
 import kotlin.math.min
@@ -66,27 +67,30 @@ internal class SideSetTensorMeasurer : NodeMeasurer {
         density: Density,
         measureNode: (LatexNode, RenderContext) -> NodeLayout
     ): NodeLayout {
-        val baseLayout = measureNode(node.base, context)
-        val scriptContext = context.shrink(MathConstants.SCRIPT_SCALE)
+        // AMS \sideset 在显式 \displaystyle 盒子中排版基座和四角标注。
+        val displayContext = context.applyMathStyle(LatexNode.MathStyle.MathStyleType.DISPLAY)
+        val baseLayout = measureNode(node.base, displayContext)
+        val supContext = displayContext.toScriptStyle()
+        val subContext = displayContext.toScriptStyle(isSubscript = true)
 
-        val leftSubLayout = node.leftSub?.let { measureNode(it, scriptContext.copy(isCramped = true)) }
-        val leftSupLayout = node.leftSup?.let { measureNode(it, scriptContext) }
-        val rightSubLayout = node.rightSub?.let { measureNode(it, scriptContext.copy(isCramped = true)) }
-        val rightSupLayout = node.rightSup?.let { measureNode(it, scriptContext) }
+        val leftSubLayout = node.leftSub?.let { measureNode(it, subContext) }
+        val leftSupLayout = node.leftSup?.let { measureNode(it, supContext) }
+        val rightSubLayout = node.rightSub?.let { measureNode(it, subContext) }
+        val rightSupLayout = node.rightSup?.let { measureNode(it, supContext) }
 
         val leftWidth = max(leftSubLayout?.width ?: 0f, leftSupLayout?.width ?: 0f)
         val rightWidth = max(rightSubLayout?.width ?: 0f, rightSupLayout?.width ?: 0f)
 
-        val fontSizePx = with(density) { context.fontSize.toPx() }
+        val fontSizePx = with(density) { displayContext.fontSize.toPx() }
         val scriptGap = fontSizePx * 0.05f
 
         val totalWidth = leftWidth + scriptGap + baseLayout.width + scriptGap + rightWidth
 
         // 优先使用 MathFontProvider 的精确参数，回退到 MathConstants
-        val provider = context.mathFontProvider
+        val provider = displayContext.mathFontProvider
         val supShift = provider?.superscriptShiftUp(
-            fontSizePx, context.mathStyle == MathStyle.DISPLAY, context.isCramped
-        ) ?: (fontSizePx * if (context.isCramped) MathConstants.CRAMPED_SUPERSCRIPT_SHIFT else MathConstants.SUPERSCRIPT_SHIFT)
+            fontSizePx, displayStyle = true, crampedStyle = false
+        ) ?: (fontSizePx * MathConstants.SUPERSCRIPT_SHIFT)
         val subShift = provider?.subscriptShiftDown(fontSizePx)
             ?: (fontSizePx * MathConstants.SUBSCRIPT_SHIFT)
 
@@ -143,7 +147,8 @@ internal class SideSetTensorMeasurer : NodeMeasurer {
         measureNode: (LatexNode, RenderContext) -> NodeLayout
     ): NodeLayout {
         val baseLayout = measureNode(node.base, context)
-        val scriptStyle = context.shrink(MathConstants.SCRIPT_SCALE)
+        val supContext = context.toScriptStyle()
+        val subContext = context.toScriptStyle(isSubscript = true)
 
         if (node.indices.isEmpty()) {
             return baseLayout
@@ -167,7 +172,7 @@ internal class SideSetTensorMeasurer : NodeMeasurer {
         val columns = mutableListOf<IndexColumn>()
         var i = 0
         val indexLayouts = node.indices.map { (isUpper, indexNode) ->
-            Pair(isUpper, measureNode(indexNode, if (isUpper) scriptStyle else scriptStyle.copy(isCramped = true)))
+            Pair(isUpper, measureNode(indexNode, if (isUpper) supContext else subContext))
         }
 
         while (i < indexLayouts.size) {
@@ -258,10 +263,11 @@ internal class SideSetTensorMeasurer : NodeMeasurer {
         measureNode: (LatexNode, RenderContext) -> NodeLayout
     ): NodeLayout {
         val baseLayout = measureNode(node.base, context)
-        val scriptContext = context.shrink(MathConstants.SCRIPT_SCALE)
+        // mathtools 将两个预标分别装入显式 script/scriptscript（非 cramped）盒子。
+        val scriptContext = context.toScriptStyle().copy(isCramped = false)
 
         val preSupLayout = node.preSuperscript?.let { measureNode(it, scriptContext) }
-        val preSubLayout = node.preSubscript?.let { measureNode(it, scriptContext.copy(isCramped = true)) }
+        val preSubLayout = node.preSubscript?.let { measureNode(it, scriptContext) }
 
         val preWidth = max(preSupLayout?.width ?: 0f, preSubLayout?.width ?: 0f)
 

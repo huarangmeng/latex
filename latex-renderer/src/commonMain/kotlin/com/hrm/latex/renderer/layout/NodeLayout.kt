@@ -24,6 +24,8 @@
 package com.hrm.latex.renderer.layout
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathSingleGlyph
 
 /**
  * 节点布局结果
@@ -36,17 +38,39 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
  * @property height 墨水边界高度
  * @property baseline 基线距离顶部的距离，始终 >= 0
  * @property italicCorrection 字形右侧斜体修正；上标保留，下标会回退该距离
+ * @property topAccentAttachment 单字形顶部重音附着点，相对布局左侧的像素坐标；未知或复合内容为 null
  * @property draw 绘制回调。(x, y) 是元素左上角的绝对画布坐标，由父级传入。
  */
-class NodeLayout(
+class NodeLayout internal constructor(
     val width: Float,
     val height: Float,
     val baseline: Float,
     val italicCorrection: Float = 0f,
+    internal val topAccentAttachment: Float?,
+    internal val singleGlyph: MathSingleGlyph? = null,
     val draw: DrawScope.(x: Float, y: Float) -> Unit
 ) {
+    /** 复合图形的真实子项位置；绘制与选择共用，不改变公开构造器。 */
+    internal var childPlacements: List<PositionedNodeLayout> = emptyList()
+
+    // 保留已发布构造器及其默认参数桥；内部附着点不改变旧客户端的链接签名。
+    constructor(
+        width: Float,
+        height: Float,
+        baseline: Float,
+        italicCorrection: Float = 0f,
+        draw: DrawScope.(x: Float, y: Float) -> Unit
+    ) : this(width, height, baseline, italicCorrection, null, null, draw)
+
     companion object {
         internal val EMPTY: NodeLayout
             get() = NodeLayout(0f, 0f, 0f) { _, _ -> }
     }
 }
+
+internal data class PositionedNodeLayout(
+    val node: LatexNode,
+    val layout: NodeLayout,
+    val x: Float,
+    val y: Float,
+)

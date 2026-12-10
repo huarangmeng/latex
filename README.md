@@ -89,12 +89,14 @@ Plain TeX support includes `\surd`, `\smallint`, `\intop`, `\ointop`, `\ldotp`, 
 <details>
 <summary><b>Accents & Decorations (42+)</b> — accents, cancels, extensible arrows, stacking, bracket annotations</summary>
 
-- **Accents**: `\hat`, `\tilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
+- **Accents**: `\hat`, `\tilde`, `\widetilde`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\dddot`, `\grave`, `\acute`, `\check`, `\widecheck`, `\breve`, `\ring`/`\mathring`, `\vec`, `\widehat`, `\overparen`, `\underparen`
 - **Brace annotations**: `\overbrace{...}^{text}`, `\underbrace{...}_{text}`, `\overbracket{...}`, `\underbracket{...}`
 - **Arrow decorations**: `\overrightarrow`, `\overleftarrow`, `\overleftrightarrow`, `\underleftarrow`, `\underrightarrow`
 - **Cancel lines**: `\cancel`, `\bcancel` (reverse), `\xcancel` (cross)
 - **Extensible arrows and equals**: `\xrightarrow`, `\xleftarrow`, `\xhookrightarrow`, `\xhookleftarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xlongequal`
 - **Stacking**: `\overset`, `\underset`, `\stackrel`
+
+`\widetilde{...}` has its own `AccentType.WIDETILDE` semantics, distinct from fixed-size `\tilde`. Its default rendering uses the existing vector-decoration path: the wave follows the base width without stretching a font glyph or requiring a font-specific variant. Nested accents, scripts, fractions and `\skew` share this layout in Compose, PNG and SVG. MathML marks it as a stretchy accent, accessibility describes a “wide tilde”, and editor source writeback preserves the command. The new enum entry is appended, preserving existing accent ordinals; external exhaustive `when` expressions must handle it.
 </details>
 
 <details>
@@ -126,17 +128,20 @@ The renderer uses LaTeX's fallback shapes for `\textsw{...}` / `\swshape` (itali
 
 `\displaystyle`, `\textstyle`, `\scriptstyle`, `\scriptscriptstyle`, `$...$` (inline), `$$...$$` (display). Denominators, radicals, and subscripts use cramped style automatically. Manual controls include `\cramped{...}`, `\cramped[\scriptstyle]{...}`, and LuaTeX's four `\cramped...style` commands.
 
+Arrow labels, stacked annotations, and tensor indices advance the math style, including nested scripts and `\mathchoice`; lower labels/indices use cramped style. `\substack` rows explicitly use non-cramped `\scriptstyle`, without shrinking again inside limits. AMS `\sideset` uses a display-style operator with script-style corners; mathtools `\prescript` selects the next script size for both non-cramped argument boxes.
+
 In math mode, `-` produces the minus sign (−, U+2212), including in scripts. Binary and unary minus use the corresponding TeX spacing. Text commands such as `\text{well-known}` keep literal hyphens.
 </details>
 
 <details>
-<summary><b>Environments (21)</b> — alignment, piecewise, matrices, tables</summary>
+<summary><b>Environments</b> — alignment, piecewise, matrices, tables, and AMS commutative diagrams</summary>
 
 - **Equation environments**: `equation(*)`, `displaymath`
 - **Alignment environments**: `align(*)`, `aligned`, `flalign(*)`, `alignat(*)`, `alignedat`
 - **Centering environments**: `gather(*)`, `gathered`
 - **Piecewise functions**: `cases`, `dcases` (displaystyle), `rcases` (right brace), including starred forms
 - **Multi-line/splitting**: `split`, `multline(*)`
+- **Commutative diagrams**: rectangular AMS `CD`, including four arrow directions, two labels per arrow, double rules, empty connectors, and scoped `\minCDarrowwidth`. Does not implement `tikz-cd`.
 - **Others**: `eqnarray(*)`, `subequations`, `tabular` (l/c/r column alignment)
 - **Row controls and numbering**: `\\`, `\cr`, `\intertext`, `\shortintertext`, `\notag`, `\nonumber`, `\tag`/`\tag*`, `\label`/`\ref`/`\eqref`
 
@@ -292,11 +297,24 @@ failures fall back to system fonts without crashing. A failed attempt is not ret
 until the process restarts. Web apps must make the font resources available before
 the first formula requests them.
 
+KaTeX does not cover every character (for example, Chinese). On Skia targets, a missing
+glyph makes ink measurement retain Compose's actual text layout instead of trimming to
+the original font's `.notdef` box. Fallback appearance still depends on fonts available
+to the host; no additional CJK fonts are bundled.
+
 Explicit `LatexConfig.fontFamilies` takes priority and bypasses automatic loading.
 For example, `LatexConfig(fontFamilies = systemLatexFontFamilies())` always selects
 system fonts (`systemLatexFontFamilies` is in `com.hrm.latex.renderer.model`).
 Reuse the config with `LatexAutoWrap`, `LatexEditor`, `rememberLatexMeasurer`, and
 `rememberLatexExporter` for consistent fonts.
+
+### Optional OpenType MATH metrics (draft)
+
+`latex-fonts-opentype` supplies bounded MATH/cmap parsing, math alphabet mapping, and an injectable `MathFontProvider` for host-loaded fonts such as NCM and STIX. The renderer does not depend on this module; omitting `LatexConfig.mathFontProvider` preserves the existing KaTeX path.
+
+Configure font families and their provider together, and reuse the same `LatexConfig` for measurement, rendering, editing, and export. Markdown hosts can pass that configuration without a font-specific AST or a second prose renderer.
+
+This draft supports core script scaling, radical-degree placement, ruleless fraction/stack metrics, and optional vertical variants/assembly using real glyph paths on Skia and Android targets. Delimiters and display-style symbol operators reuse prepared geometry; non-KaTeX accents use the rendered glyph's attachment and ink bounds. Optional horizontal variants/assembly now cover `\widehat`, `\widetilde`, over/underbraces, and simple left/right labelled arrows; missing coverage, exhausted finite variants, invalid connectors, or an absent glyph source keep the original drawing fallback. Android uses platform Typeface/Paint paths and an internal glyph-access font, without JNI or another font engine. Bounded math runs share prepared paths and ink bounds; unsupported runs and legacy external font configurations preserve the Compose line box. Right-side MathKern is available for platform-confirmed single math glyphs (including both script orders and local nesting): vertical placement precedes the two-height minimum rule, and signed kern values preserve ink bounds. Ordinary text, fallback, and complex boxes keep the old path. Radical joins, complex arrows, and full math shaping are not implemented. **This is not complete OpenType math layout; build/test coverage and real-font acceptance must be checked per platform.** See the [module guide](latex-fonts-opentype/README.md) for usage and limits.
 
 ### Theme Configuration
 

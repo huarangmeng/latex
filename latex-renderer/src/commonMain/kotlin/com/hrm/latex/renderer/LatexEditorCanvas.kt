@@ -91,8 +91,8 @@ fun LatexEditorCanvas(
 ) {
     val fontFamilies = config.resolveFontFamilies()
     val resolvedThemeColors = config.resolveThemeColors(isDarkTheme)
-    val provider = remember(fontFamilies) {
-        MathFontProviderFactory.create(fontFamilies)
+    val provider = remember(fontFamilies, config.mathFontProvider) {
+        config.mathFontProvider ?: MathFontProviderFactory.create(fontFamilies)
     }
     val context = remember(config, isDarkTheme, fontFamilies, provider) {
         config.toContext(isDarkTheme, fontFamilies, provider)

@@ -51,6 +51,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(projects.latexRenderer)
+            implementation(projects.latexFontsOpentype)
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

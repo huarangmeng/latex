@@ -1,7 +1,7 @@
 # Mainline publishes the standard version only.
 # Kotlin 2.1 compatibility ends at 1.6.3-kt2.1.0; its legacy publishing
 # workflow is preserved on the release-1.6.3 branch.
-# The aggregate task also publishes the optional latex-fonts-katex module.
+# The aggregate task also includes optional font modules; no standalone publishing workflow is needed.
 
 name: Publish
 on:

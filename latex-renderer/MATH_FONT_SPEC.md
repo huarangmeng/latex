@@ -13,6 +13,14 @@
 显式配置 `systemLatexFontFamilies()` 可以跳过默认资源加载。布局、绘制和导出使用同一份
 解析后的字体配置；KaTeX 的字形度量适用于配套 TTF，系统字体可能存在排版差异。
 
+## 可选外部度量
+
+`LatexConfig.mathFontProvider` 可显式提供与 `fontFamilies` 配套的 `MathFontProvider`，优先于默认工厂。测量与导出也使用该配置；provider 身份参与现有布局缓存键，切换字体时应替换 provider 与字体配置。
+
+`latex-fonts-opentype` 提供 MATH 度量、数学 Unicode 字母适配和可选纵横向变体／assembly，不由 renderer 默认引入。`MathFontProvider.stretchVertical` 与 `stretchHorizontal` 返回已准备的字形布局，定界符、大算子、宽重音和箭头复用其测量与绘制；无后端或任何必要 part 无路径时返回 null，保留既有回退。`prepareSingleGlyph` 为平台确认身份的单数学字形提供右侧上下标 MathKern。默认 Skia 后端使用真实 glyph path，Android 暂无满足屏幕／SVG 一致性契约的默认后端。以下 KaTeX 测量规则仍描述默认路径，不表示完整 MathKern／shaping 已实现。详细边界见[模块说明](../latex-fonts-opentype/README.md)。
+
+可选 provider 还可提供相对正文的脚本缩放、根指数提升与前后 kern，以及无横线 stack 的分母位移和间隙；默认接口保持 KaTeX 原值。单字形重音附着点在叶测量时保存，避免外层布局重新解释字体角色；非 KaTeX 重音按真实墨迹盒定位。数字、标点等未映射字符保留原有显式粗斜体。
+
 ## 字体角色
 
 | 内容 | KaTeX 字体 |
