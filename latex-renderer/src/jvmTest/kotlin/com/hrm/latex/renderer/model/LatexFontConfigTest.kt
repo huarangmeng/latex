@@ -10,7 +10,9 @@ import com.hrm.latex.renderer.export.LatexExporterState
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.font.MathFontRole
+import com.hrm.latex.renderer.font.loadKatexFonts
 import com.hrm.latex.renderer.measure.LatexMeasurerState
+import kotlinx.coroutines.runBlocking
 import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,6 +109,23 @@ class LatexFontConfigTest {
             assertEquals(ceil(size.widthPx).toInt(), svg.width)
             assertEquals(ceil(size.heightPx).toInt(), svg.height)
         }
+    }
+
+    @Test
+    fun changingBundledMetricsUsesTheSameDimensionsAsAFreshMeasurer() {
+        val bundled = runBlocking { loadKatexFonts() }
+        val original = LatexConfig(fontSize = 40.sp, fontFamilies = bundled)
+        val copied = original.copy(fontFamilies = bundled.copy())
+        val shared = LatexMeasurerState(density, textMeasurer, bundled)
+        val fresh = LatexMeasurerState(density, textMeasurer, bundled)
+        val expected = assertNotNull(fresh.measure("x", copied))
+        val first = assertNotNull(shared.measure("x", original))
+        assertNotEquals(first, expected)
+        assertEquals(expected, shared.measure("x", copied))
+        assertEquals(first, shared.measure("x", original))
+        assertNotNull(shared.inlineContent("x", original))
+        val expectedPlaceholder = assertNotNull(fresh.inlineContent("x", copied)).placeholder
+        assertEquals(expectedPlaceholder, assertNotNull(shared.inlineContent("x", copied)).placeholder)
     }
 
     @Test

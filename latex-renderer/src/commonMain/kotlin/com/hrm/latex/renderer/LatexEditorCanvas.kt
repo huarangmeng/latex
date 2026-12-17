@@ -91,10 +91,10 @@ fun LatexEditorCanvas(
 ) {
     val fontFamilies = config.resolveFontFamilies()
     val resolvedThemeColors = config.resolveThemeColors(isDarkTheme)
-    val provider = remember(fontFamilies, config.mathFontProvider) {
+    val provider = remember(fontFamilies, fontFamilies.hasBundledTextMetrics, config.mathFontProvider) {
         config.mathFontProvider ?: MathFontProviderFactory.create(fontFamilies)
     }
-    val context = remember(config, isDarkTheme, fontFamilies, provider) {
+    val context = remember(config, isDarkTheme, fontFamilies, fontFamilies.hasBundledTextMetrics, provider) {
         config.toContext(isDarkTheme, fontFamilies, provider)
     }
 
@@ -107,7 +107,7 @@ fun LatexEditorCanvas(
     }
 
     // 测量，同时填充 layoutMap
-    val renderResult = remember(children, context, density, measurer, layoutCache, layoutMap) {
+    val renderResult = remember(children, context, fontFamilies.hasBundledTextMetrics, density, measurer, layoutCache, layoutMap) {
         layoutMap?.clear()
         LatexRenderer.measure(children, context, measurer, density, layoutMap = layoutMap, cache = layoutCache)
     }

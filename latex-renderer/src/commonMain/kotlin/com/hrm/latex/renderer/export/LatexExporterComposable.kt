@@ -290,7 +290,7 @@ fun rememberLatexExporter(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    val exporter = remember(density, textMeasurer, fontFamilies, config) {
+    val exporter = remember(density, textMeasurer, fontFamilies, fontFamilies.hasBundledTextMetrics, config) {
         LatexExporterState(
             density = density,
             textMeasurer = textMeasurer,
