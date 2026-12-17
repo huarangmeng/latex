@@ -199,7 +199,7 @@ class MathMLVisitor : BaseLatexVisitor<String>() {
     }
 
     override fun visitCommutativeDiagram(node: LatexNode.CommutativeDiagram): String =
-        "<mstyle displaystyle=\"true\">${buildTable(node.rows)}</mstyle>"
+        "<mstyle displaystyle=\"true\" scriptlevel=\"0\">${buildTable(node.rows)}</mstyle>"
 
     override fun visitDiagramConnector(node: LatexNode.DiagramConnector): String {
         val first = node.firstLabel?.let { visit(it) }

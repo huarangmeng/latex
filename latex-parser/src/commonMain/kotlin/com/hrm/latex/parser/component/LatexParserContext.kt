@@ -84,6 +84,7 @@ internal interface LatexParserContext {
 
     fun parseExpression(): LatexNode?
     fun parseNestedMathList(isTerminator: (LatexToken?) -> Boolean): List<LatexNode>
+    fun parseNestedMathList(tokens: List<LatexToken>): List<LatexNode>
     fun accountForTreeDepth(depth: Int)
     fun parseFactor(): LatexNode?
     fun parseArgument(): LatexNode?

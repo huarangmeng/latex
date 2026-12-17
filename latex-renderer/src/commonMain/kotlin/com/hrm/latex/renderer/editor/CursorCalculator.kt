@@ -121,8 +121,9 @@ object CursorCalculator {
     ): CursorPosition? {
         if (layoutMap.size == 0) return null
         layoutMap.positionedEntryAt(cursorOffset)?.let { entry ->
-            val range = checkNotNull(entry.node.sourceRange)
-            val fraction = (cursorOffset - range.start).toFloat() / range.length.coerceAtLeast(1)
+            resolveCompoundCursorPosition(entry, cursorOffset, horizontalPadding, verticalPadding)?.let { return it }
+            val range = innerContentRange(entry.node) ?: checkNotNull(entry.node.sourceRange)
+            val fraction = ((cursorOffset - range.start).toFloat() / range.length.coerceAtLeast(1)).coerceIn(0f, 1f)
             return CursorPosition(entry.relX + entry.width * fraction + horizontalPadding, entry.relY + verticalPadding, entry.height)
         }
 
@@ -217,8 +218,12 @@ object CursorCalculator {
             // 点击不在任何节点的矩形内 → 找最近的节点
             return hitTestNearestEntry(contentX, contentY, layoutMap, textLength)
         }
+        if (hit.node is LatexNode.DiagramConnector) {
+            return hit.node.sourceRange?.start?.coerceIn(0, textLength) ?: textLength
+        }
         val entry = layoutMap.nearestPositionedChild(hit, contentX, contentY) ?: hit
-        val range = entry.node.sourceRange ?: return textLength
+        val range = if (layoutMap.isPositioned(entry)) innerContentRange(entry.node) else entry.node.sourceRange
+        if (range == null) return textLength
 
         // 对复合节点做子结构 hit-test
         val subOffset = resolveCompoundHitTest(

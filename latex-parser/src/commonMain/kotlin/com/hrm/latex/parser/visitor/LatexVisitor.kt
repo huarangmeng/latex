@@ -512,6 +512,8 @@ abstract class BaseLatexVisitor<T> : CommutativeDiagramVisitor<T> {
             is LatexNode.Root -> if (node === parent.index) 3 else previous
             is LatexNode.InlineMath -> 1
             is LatexNode.DisplayMath -> 0
+            is LatexNode.CommutativeDiagram -> 0
+            is LatexNode.DiagramConnector -> 2
             is LatexNode.Matrix -> if (parent.isSmall) 2 else 1
             else -> previous
         }

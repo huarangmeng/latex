@@ -114,6 +114,8 @@ class LayoutMap {
         appendChildren(entry, layout, entry.relX, entry.relY)
     }
 
+    internal fun isPositioned(entry: NodeLayoutEntry): Boolean = positionedParents?.containsKey(entry) == true
+
     internal fun positionedEntryAt(sourceOffset: Int): NodeLayoutEntry? = positionedParents?.keys
         ?.asSequence()
         ?.filter { it.width > 0f && it.height > 0f && it.node.sourceRange?.let { range -> sourceOffset in range.start..range.end } == true }

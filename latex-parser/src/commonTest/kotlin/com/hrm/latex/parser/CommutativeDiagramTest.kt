@@ -71,6 +71,54 @@ class CommutativeDiagramTest {
         assertEquals(LatexParser().parse(chunks.joinToString("")), incremental.getCurrentDocument())
     }
 
+    @Test
+    fun macroExpansionInsideLabelCannotEndTheLabel() {
+        val source = """\def\f{>}\begin{CD}A @>\f>> B\end{CD}"""
+        val result = LatexParser().parseWithDiagnostics(source)
+        assertTrue(result.diagnostics.isEmpty(), result.diagnostics.toString())
+        val diagram = result.document.children.filterIsInstance<CommutativeDiagram>().single()
+        val edge = connectors(diagram).single()
+        assertEquals("B", AccessibilityVisitor().visit(diagram.rows.single()[2]))
+        val label = assertNotNull(edge.firstLabel)
+        val range = assertNotNull(label.sourceRange)
+        assertEquals("""\f""", source.substring(range.start, range.end))
+        assertContains(MathMLVisitor().visit(label), "&gt;")
+    }
+
+    @Test
+    fun diagramCellsAndLabelsChooseTheirOwnMathStyles() {
+        val source = """\textstyle\begin{CD}\mathchoice{D}{T}{S}{Q} @>\mathchoice{a}{b}{c}{d}>> B\end{CD}"""
+        val document = LatexParser().parse(source)
+        val mathML = MathMLVisitor().visit(document)
+        val speech = AccessibilityVisitor().visit(document)
+        assertContains(mathML, "<mi>D</mi>", message = speech)
+        assertContains(mathML, "<mi>c</mi>", message = speech)
+        assertContains(speech, "D")
+        assertContains(speech, "right arrow, above: c")
+    }
+
+    @Test
+    fun diagramInSuperscriptResetsTheMathMLScriptLevel() {
+        val document = LatexParser().parse("""x^{\begin{CD}A @>>> B\end{CD}}""")
+        val mathML = MathMLVisitor().visit(document)
+        assertContains(mathML, "<msup>")
+        assertContains(mathML, """<mstyle displaystyle="true" scriptlevel="0"><mtable""")
+    }
+
+    @Test
+    fun nestedMatrixSeparatorsStayInTheArrowLabel() {
+        val matrix = """\begin{smallmatrix}a>b & c \\ d & e\end{smallmatrix}"""
+        val source = """\begin{CD}A @>$matrix>> B\end{CD}"""
+        val result = LatexParser().parseWithDiagnostics(source)
+        assertTrue(result.diagnostics.isEmpty(), result.diagnostics.toString())
+        val diagram = assertIs<CommutativeDiagram>(result.document.children.single())
+        val label = assertNotNull(connectors(diagram).single().firstLabel)
+        val range = assertNotNull(label.sourceRange)
+        assertEquals(matrix, source.substring(range.start, range.end))
+        assertEquals(listOf(2, 2), assertIs<LatexNode.Matrix>(label.children().single()).rows.map { it.size })
+        assertEquals("B", AccessibilityVisitor().visit(diagram.rows.single()[2]))
+    }
+
     private fun connectors(node: LatexNode): List<DiagramConnector> =
         node.fold(mutableListOf<DiagramConnector>()) { edges, child ->
             if (child is DiagramConnector) edges.add(child)

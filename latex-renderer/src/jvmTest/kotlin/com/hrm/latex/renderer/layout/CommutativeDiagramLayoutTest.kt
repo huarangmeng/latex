@@ -188,6 +188,66 @@ class CommutativeDiagramLayoutTest {
         assertEquals(2, horizontal.size, "Drawing reuses the already prepared variant")
     }
 
+    @Test
+    fun fractionInsideDiagramLabelHasSeparateCursorAndHitRegions() {
+        val source = """\begin{CD}A @>{\frac{a}{b}}>>B\end{CD}"""
+        val document = LatexParser().parse(source)
+        val map = LayoutMap()
+        measureGroup(document.children, context, TextMeasurer(resolver, density, LayoutDirection.Ltr), density, layoutMap = map)
+        val numerator = source.indexOf("{a}") + 1
+        val denominator = source.indexOf("{b}") + 1
+        val top = assertNotNull(CursorCalculator.calculate(numerator, map, 0f, 0f))
+        val bottom = assertNotNull(CursorCalculator.calculate(denominator, map, 0f, 0f))
+        assertTrue(top.y < bottom.y, "numerator y=${top.y}, denominator y=${bottom.y}")
+        assertEquals(numerator, CursorCalculator.hitTestToOffset(top.x + 1f, top.y + top.height / 2f, map, 0f, 0f, source.length))
+        assertEquals(denominator, CursorCalculator.hitTestToOffset(bottom.x + 1f, bottom.y + bottom.height / 2f, map, 0f, 0f, source.length))
+    }
+
+    @Test
+    fun diagramRestoresDisplayStyleInsideTextAndScripts() {
+        val source = """\begin{CD}\frac{a}{b} @>f>> B\end{CD}"""
+        val diagram = LatexParser().parse(source).children.single()
+        val display = measure(diagram)
+        for (mode in listOf(LatexNode.MathStyle.MathStyleType.TEXT, LatexNode.MathStyle.MathStyleType.CRAMPED_SCRIPT)) {
+            val nested = measure(diagram, context.applyMathStyle(mode))
+            assertEquals(display.height, nested.height, 0.01f, mode.name)
+            assertEquals(display.width, nested.width, 0.01f, mode.name)
+        }
+    }
+
+    @Test
+    fun numberedDiagramKeepsLabelAndArrowHitTargets() {
+        val source = """\begin{equation}\begin{CD}A @>f>g> B\end{CD}\end{equation}"""
+        val document = LatexParser().parse(source)
+        val equation = document.children.single() as LatexNode.Environment
+        val diagram = equation.content.single() as CommutativeDiagram
+        val edge = diagram.rows[0][1] as DiagramConnector
+        val map = LayoutMap()
+        LatexRenderer.measure(document.children, context, TextMeasurer(resolver, density, LayoutDirection.Ltr), density, layoutMap = map)
+        fun entry(node: LatexNode) = assertNotNull(map.entries().singleOrNull { it.node === node }, "Missing placement for $node")
+        fun hit(x: Float, y: Float) = CursorCalculator.hitTestToOffset(x, y, map, 0f, 0f, source.length)
+
+        val above = entry(assertNotNull(edge.firstLabel))
+        val below = entry(assertNotNull(edge.secondLabel))
+        assertEquals(source.indexOf('f'), hit(above.relX + above.width / 4f, above.relY + above.height / 2f))
+        val arrow = entry(edge)
+        val shaftY = (above.relY + above.height + below.relY) / 2f
+        assertEquals(source.indexOf('@'), hit(arrow.relX + arrow.width / 2f, shaftY))
+    }
+
+    @Test
+    fun optionalRowGapMovesTheFollowingRowWithoutAddingCellText() {
+        fun grid(spacing: String): NodeLayout {
+            val source = """\begin{CD}A @>>> B \\$spacing @VVV @VVV \\ C @>>> D\end{CD}"""
+            return measure(LatexParser().parse(source).children.single())
+        }
+        val compact = grid("")
+        val spaced = grid("[1em]")
+        assertEquals(40f, spaced.height - compact.height, 0.01f)
+        assertEquals(compact.width, spaced.width, 0.01f)
+        assertEquals(compact.childPlacements.size, spaced.childPlacements.size)
+    }
+
     private fun measure(node: LatexNode, context: RenderContext = this.context, density: Density = this.density): NodeLayout =
         measureNode(node, context, TextMeasurer(resolver, density, LayoutDirection.Ltr), density)
 

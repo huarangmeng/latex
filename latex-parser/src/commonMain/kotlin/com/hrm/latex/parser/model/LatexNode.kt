@@ -348,6 +348,7 @@ sealed class LatexNode {
     data class CommutativeDiagram(
         val rows: List<List<LatexNode>>,
         override val sourceRange: SourceRange? = null,
+        val rowGaps: List<RowGap?> = emptyList(),
     ) : LatexNode() {
         override fun children() = rows.flatten()
         override fun withSourceRange(range: SourceRange) = copy(sourceRange = range)

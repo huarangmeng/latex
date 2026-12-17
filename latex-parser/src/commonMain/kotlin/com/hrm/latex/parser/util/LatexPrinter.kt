@@ -254,7 +254,9 @@ class LatexPrinter : BaseLatexVisitor<String>() {
                 if (column > 0) output.append(", ")
                 visit(cell)
             }
-            output.append("]\n")
+            output.append("]")
+            node.rowGaps.getOrNull(index)?.let { output.append(" [${it.number}${it.unit}]") }
+            output.append('\n')
         }
         indent--
         return ""

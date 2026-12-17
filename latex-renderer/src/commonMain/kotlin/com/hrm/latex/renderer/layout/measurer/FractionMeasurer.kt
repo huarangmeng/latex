@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.NodeLayout
+import com.hrm.latex.renderer.layout.PositionedNodeLayout
 import com.hrm.latex.renderer.model.MathStyle
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.toFractionChildStyle
@@ -153,11 +154,12 @@ internal class FractionMeasurer : NodeMeasurer {
         val height = bottom - top
         val baseline = -top
 
+        val numeratorX = (width - numeratorLayout.width) / 2f
+        val numeratorY = baseline + numeratorTopRel
+        val denominatorX = (width - denominatorLayout.width) / 2f
+        val denominatorY = baseline + denominatorTopRel
         return NodeLayout(width, height, baseline) { x, y ->
-            val numeratorX = x + (width - numeratorLayout.width) / 2f
-            numeratorLayout.draw(
-                this, numeratorX, y + baseline - numeratorShift - numeratorLayout.baseline
-            )
+            numeratorLayout.draw(this, x + numeratorX, y + numeratorY)
 
             if (hasRule) {
                 drawLine(
@@ -168,10 +170,15 @@ internal class FractionMeasurer : NodeMeasurer {
                 )
             }
 
-            val denominatorX = x + (width - denominatorLayout.width) / 2f
-            denominatorLayout.draw(
-                this, denominatorX, y + baseline + denominatorShift - denominatorLayout.baseline
-            )
+            denominatorLayout.draw(this, x + denominatorX, y + denominatorY)
+        }.also { layout ->
+            // CD 单元和标签的光标、点击区域使用绘制时的分子与分母坐标。
+            if (context.layoutHints.keepTextLineBox) {
+                layout.childPlacements = listOf(
+                    PositionedNodeLayout(node.numerator, numeratorLayout, numeratorX, numeratorY),
+                    PositionedNodeLayout(node.denominator, denominatorLayout, denominatorX, denominatorY),
+                )
+            }
         }
     }
 }

@@ -99,7 +99,7 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
                 Kind.ALIGNAT -> parseAlignat(envName)
                 Kind.SPLIT -> parseSplit()
                 Kind.PROOF -> parseProofTree(context)
-                Kind.COMMUTATIVE_DIAGRAM -> CommutativeDiagramParser(context).parse()
+                Kind.COMMUTATIVE_DIAGRAM -> CommutativeDiagramParser(context, ::consumeOptionalRowSpacing).parse()
                 Kind.MULTLINE -> parseMultline(envName)
                 Kind.EQNARRAY -> parseEqnarray(envName)
                 Kind.SUBEQUATIONS -> parseSubequations()

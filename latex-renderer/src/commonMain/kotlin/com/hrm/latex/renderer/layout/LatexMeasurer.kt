@@ -563,15 +563,19 @@ private fun maybeAttachEquationNumber(
         tagLayout.height - tagLayout.baseline
     )
     val totalHeight = baseline + depth
+    val contentY = baseline - contentLayout.baseline
 
     return NodeLayout(totalWidth, totalHeight, baseline) { x, y ->
-        // 绘制公式内容
-        contentLayout.draw(this, x, y + baseline - contentLayout.baseline)
+        contentLayout.draw(this, x, y + contentY)
 
         // 编号与公式共享同一条数学基线。
         val tagY = y + baseline - tagLayout.baseline
         val tagX = x + contentLayout.width + gap
         tagLayout.draw(this, tagX, tagY)
+    }.also { layout ->
+        val children = contentLayout.childPlacements
+        layout.childPlacements = if (contentY == 0f || children.isEmpty()) children
+        else children.map { it.copy(y = it.y + contentY) }
     }
 }
 

@@ -32,6 +32,7 @@ import com.hrm.latex.parser.model.LatexNode.ExtensibleArrow.Direction
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.layout.PositionedNodeLayout
 import com.hrm.latex.renderer.model.RenderContext
+import com.hrm.latex.renderer.model.applyMathStyle
 import com.hrm.latex.renderer.model.toScriptStyle
 import com.hrm.latex.renderer.utils.LayoutUtils
 import com.hrm.latex.renderer.utils.MathConstants
@@ -58,10 +59,11 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
         measureNode: (LatexNode, RenderContext) -> NodeLayout,
         measureGroup: (List<LatexNode>, RenderContext) -> NodeLayout
     ): NodeLayout {
-        val em = with(density) { context.fontSize.toPx() }
-        val axisHeight = LayoutUtils.getAxisHeight(density, context, measurer)
+        val style = if (node is CommutativeDiagram) context.applyMathStyle(LatexNode.MathStyle.MathStyleType.DISPLAY) else context
+        val em = with(density) { style.fontSize.toPx() }
+        val axisHeight = LayoutUtils.getAxisHeight(density, style, measurer)
         val labelGap = em * MathConstants.EXTENSIBLE_ARROW_TEXT_GAP
-        val cellContext = context.copy(layoutHints = context.layoutHints.copy(keepTextLineBox = true))
+        val cellContext = style.copy(layoutHints = style.layoutHints.copy(keepTextLineBox = true))
         val labelContext = cellContext.toScriptStyle()
         val belowContext = cellContext.toScriptStyle(isSubscript = true)
 
@@ -77,10 +79,10 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
                     Kind.LEFT -> Direction.LEFT
                     else -> Direction.EQUAL
                 }
-                val minWidth = parseDimension(connector.minWidth, context, density).takeIf { it.isFinite() } ?: 0f
+                val minWidth = parseDimension(connector.minWidth, style, density).takeIf { it.isFinite() } ?: 0f
                 val labelWidth = maxOf(first?.layout?.width ?: 0f, second?.layout?.width ?: 0f)
                 val neededWidth = if (first != null || second != null) labelWidth + 2f * labelGap else 0f
-                val shaft = arrows.measureDiagramShaft(direction, maxOf(minWidth, neededWidth), axisHeight, context, density)
+                val shaft = arrows.measureDiagramShaft(direction, maxOf(minWidth, neededWidth), axisHeight, style, density)
                 return placeHorizontal(shaft, first, second, labelGap)
             }
             val delimiter = when (kind) {
@@ -89,15 +91,20 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
                 else -> "‖"
             }
             // AMS uses a fixed \Big glyph, not an arrow assembled to meet an ink-height threshold.
-            val shaft = delimiters.measureManualSizedDelimiter(delimiter, 1.8f, context, measurer, density,
+            val shaft = delimiters.measureManualSizedDelimiter(delimiter, 1.8f, style, measurer, density,
                 fixedGlyph = kind != Kind.VERTICAL_EQUAL)
             return placeVertical(shaft, first, second, labelGap)
         }
 
         return when (node) {
             is DiagramConnector -> measureConnector(node).layout
-            is CommutativeDiagram -> measureGrid(node.rows, em * 0.25f, axisHeight) { cell ->
-                if (cell is DiagramConnector) measureConnector(cell) else Cell(measureNode(cell, cellContext))
+            is CommutativeDiagram -> {
+                val rowGaps = node.rowGaps.map { gap ->
+                    gap?.let { parseDimension("${it.number}${it.unit}", style, density).takeIf(Float::isFinite) } ?: 0f
+                }
+                measureGrid(node.rows, rowGaps, em * 0.25f, axisHeight) { cell ->
+                    if (cell is DiagramConnector) measureConnector(cell) else Cell(measureNode(cell, cellContext))
+                }
             }
             else -> error("Unsupported node type: ${node::class.simpleName}")
         }
@@ -105,6 +112,7 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
 
     private fun measureGrid(
         rows: List<List<LatexNode>>,
+        rowGaps: List<Float>,
         gap: Float,
         axisHeight: Float,
         measureCell: (LatexNode) -> Cell,
@@ -135,15 +143,17 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
             width = anchor + columnRight[c]
             anchor
         }
+        var rowEnd = 0f
         var height = 0f
         val placements = buildList {
             measuredRows.forEachIndexed { r, row ->
-                if (r > 0) height += gap
-                val baseline = height + rowAscent[r]
+                val rowTop = if (r == 0) 0f else (rowEnd + gap + rowGaps.getOrElse(r - 1) { 0f }).coerceAtLeast(0f)
+                val baseline = rowTop + rowAscent[r]
                 row.forEachIndexed { c, cell ->
                     add(PositionedNodeLayout(rows[r][c], cell.layout, columnAnchors[c] - cell.anchorX, baseline - cell.layout.baseline))
                 }
-                height = baseline + rowDescent[r]
+                rowEnd = baseline + rowDescent[r]
+                height = maxOf(height, rowEnd)
             }
         }
         return NodeLayout(width, height, (height / 2f + axisHeight).coerceAtMost(height)) { x, y ->

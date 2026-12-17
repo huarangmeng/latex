@@ -141,7 +141,7 @@ In math mode, `-` produces the minus sign (−, U+2212), including in scripts. B
 - **Centering environments**: `gather(*)`, `gathered`
 - **Piecewise functions**: `cases`, `dcases` (displaystyle), `rcases` (right brace), including starred forms
 - **Multi-line/splitting**: `split`, `multline(*)`
-- **Commutative diagrams**: rectangular AMS `CD`, including four arrow directions, two labels per arrow, double rules, empty connectors, and scoped `\minCDarrowwidth`. Does not implement `tikz-cd`.
+- **Commutative diagrams**: rectangular AMS `CD`, including four arrow directions with up to two labels, double rules, empty connectors, scoped `\minCDarrowwidth`, and `\\[length]` row gaps in rendered formulas. Does not implement `tikz-cd`.
 - **Others**: `eqnarray(*)`, `subequations`, `tabular` (l/c/r column alignment)
 - **Row controls and numbering**: `\\`, `\cr`, `\intertext`, `\shortintertext`, `\notag`, `\nonumber`, `\tag`/`\tag*`, `\label`/`\ref`/`\eqref`
 
