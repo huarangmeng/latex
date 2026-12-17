@@ -193,6 +193,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: wrapper
+          # 主分支缓存过期后，同一 PR 的后续构建仍可复用已下载的插件和依赖。
+          cache-read-only: false
           gradle-home-cache-includes: |
             caches
             notifications
