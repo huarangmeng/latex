@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.layout.NodeLayout
+import com.hrm.latex.renderer.layout.PositionedNodeLayout
 import com.hrm.latex.renderer.model.MathStyle
 import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.toFractionChildStyle
@@ -113,7 +114,7 @@ internal class FractionMeasurer : NodeMeasurer {
         var numeratorShift = provider?.fractionNumeratorShiftUp(
             fontSizePx, displayStyle, hasRule
         ) ?: fontSizePx * if (displayStyle) 0.677f else if (hasRule) 0.394f else 0.444f
-        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle)
+        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle, hasRule)
             ?: fontSizePx * if (displayStyle) 0.686f else 0.345f
 
         val numeratorDepth = numeratorLayout.height - numeratorLayout.baseline
@@ -130,7 +131,8 @@ internal class FractionMeasurer : NodeMeasurer {
                 denominatorShift += denominatorClearance - denominatorGap
             }
         } else {
-            val clearance = if (displayStyle) defaultRuleThickness * 7f else defaultRuleThickness * 3f
+            val clearance = provider?.stackGapMin(fontSizePx, displayStyle)
+                ?: defaultRuleThickness * if (displayStyle) 7f else 3f
             val current = (numeratorShift - numeratorDepth) -
                 (denominatorHeight - denominatorShift)
             if (current < clearance) {
@@ -152,11 +154,12 @@ internal class FractionMeasurer : NodeMeasurer {
         val height = bottom - top
         val baseline = -top
 
+        val numeratorX = (width - numeratorLayout.width) / 2f
+        val numeratorY = baseline + numeratorTopRel
+        val denominatorX = (width - denominatorLayout.width) / 2f
+        val denominatorY = baseline + denominatorTopRel
         return NodeLayout(width, height, baseline) { x, y ->
-            val numeratorX = x + (width - numeratorLayout.width) / 2f
-            numeratorLayout.draw(
-                this, numeratorX, y + baseline - numeratorShift - numeratorLayout.baseline
-            )
+            numeratorLayout.draw(this, x + numeratorX, y + numeratorY)
 
             if (hasRule) {
                 drawLine(
@@ -167,10 +170,15 @@ internal class FractionMeasurer : NodeMeasurer {
                 )
             }
 
-            val denominatorX = x + (width - denominatorLayout.width) / 2f
-            denominatorLayout.draw(
-                this, denominatorX, y + baseline + denominatorShift - denominatorLayout.baseline
-            )
+            denominatorLayout.draw(this, x + denominatorX, y + denominatorY)
+        }.also { layout ->
+            // CD 单元和标签的光标、点击区域使用绘制时的分子与分母坐标。
+            if (context.layoutHints.keepTextLineBox) {
+                layout.childPlacements = listOf(
+                    PositionedNodeLayout(node.numerator, numeratorLayout, numeratorX, numeratorY),
+                    PositionedNodeLayout(node.denominator, denominatorLayout, denominatorX, denominatorY),
+                )
+            }
         }
     }
 }

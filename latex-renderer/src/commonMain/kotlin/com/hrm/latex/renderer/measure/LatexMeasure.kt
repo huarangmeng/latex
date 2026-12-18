@@ -112,7 +112,7 @@ class LatexMeasurerState internal constructor(
 ) {
     private val parser = IncrementalLatexParser()
     private val dimensionsCache = linkedMapOf<MeasureCacheKey, LatexDimensions?>()
-    private val inlineContentCache = linkedMapOf<InlineContentCacheKey, InlineTextContent?>()
+    private val inlineContentCache = linkedMapOf<MeasureCacheKey, InlineTextContent?>()
 
     /**
      * 同步测量 LaTeX 字符串的精确渲染尺寸。
@@ -180,19 +180,19 @@ class LatexMeasurerState internal constructor(
     ): InlineTextContent? {
         if (latex.isBlank()) return null
 
-        val cacheKey = InlineContentCacheKey(latex, config, isDarkTheme)
+        val cacheKey = MeasureCacheKey(latex, config, isDarkTheme)
         if (inlineContentCache.containsKey(cacheKey)) {
             return inlineContentCache[cacheKey]
         }
 
-        val resolvedConfig = config.copy(fontFamilies = config.fontFamilies ?: fontFamilies)
         val inlineContent = if (config.onNodeClick != null || config.onHyperlinkClick != null) {
             // 点击命中依赖 Latex() 内部的 LayoutMap，交给它完整渲染
+            val resolvedConfig = config.copy(fontFamilies = config.fontFamilies ?: fontFamilies)
             measure(latex, config, isDarkTheme)?.toInlineTextContent(density, latex, resolvedConfig)
         } else {
             // 测量结果直接用于绘制，占位内容里不再重新解析和测量同一个公式
             measureForRender(latex, config, isDarkTheme, config.highlight.ranges)?.let { measured ->
-                dimensionsCache.putBounded(MeasureCacheKey(latex, config, isDarkTheme), measured.dimensions)
+                dimensionsCache.putBounded(cacheKey, measured.dimensions)
                 // 主题不一致时只可能是另一种主题，记住其结果，重新组合时不再重测
                 var otherTheme: MeasuredLatex? = null
                 measured.toInlineTextContent(density, isDarkTheme) { isDark ->
@@ -279,12 +279,6 @@ class LatexMeasurerState internal constructor(
     }
 
     private data class MeasureCacheKey(
-        val latex: String,
-        val config: LatexConfig,
-        val isDarkTheme: Boolean
-    )
-
-    private data class InlineContentCacheKey(
         val latex: String,
         val config: LatexConfig,
         val isDarkTheme: Boolean

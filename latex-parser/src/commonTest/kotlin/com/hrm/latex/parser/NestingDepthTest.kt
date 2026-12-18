@@ -75,14 +75,24 @@ class NestingDepthTest {
         }
     }
 
+    // 每种深层输入独立计时，保留全部命令与规模，避免单个浏览器测试聚合耗时过长。
     @Test
-    fun should_not_overflow_when_a_command_walks_a_deep_argument() {
-        val arguments = listOf(
-            "\\ce{H" + "_1".repeat(10_000) + "}",
-            nestedChains("\\ce{H_{", "}}"),
-            nestedChains("x_{", "}"),
-        )
-        for (command in CommandParser.registeredCommands()) for (argument in arguments) {
+    fun should_not_overflow_when_a_command_walks_a_long_chemical_chain() {
+        parseDeepArgumentWithEveryCommand("\\ce{H" + "_1".repeat(10_000) + "}")
+    }
+
+    @Test
+    fun should_not_overflow_when_a_command_walks_nested_chemical_chains() {
+        parseDeepArgumentWithEveryCommand(nestedChains("\\ce{H_{", "}}"))
+    }
+
+    @Test
+    fun should_not_overflow_when_a_command_walks_nested_script_chains() {
+        parseDeepArgumentWithEveryCommand(nestedChains("x_{", "}"))
+    }
+
+    private fun parseDeepArgumentWithEveryCommand(argument: String) {
+        for (command in CommandParser.registeredCommands()) {
             LatexParser().parse("\\$command{$argument}{$argument}")
         }
     }

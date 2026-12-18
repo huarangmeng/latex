@@ -13,6 +13,7 @@ import com.hrm.latex.parser.model.LatexNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class KaTeXFontProviderTest {
     private val families = LatexFontFamilies(
@@ -74,6 +75,26 @@ class KaTeXFontProviderTest {
             provider.topAccentAttachment("r", em, glyphAdvancePx = 45.116f),
             0.0001f
         )
+    }
+
+    @Test
+    fun optionalMathHooksKeepKaTeXDefaults() {
+        val provider = TtfFontSetProvider(families)
+        assertEquals(1f, provider.scriptScaleFactor(0))
+        assertEquals(0.7f, provider.scriptScaleFactor(1))
+        assertEquals(0.5f, provider.scriptScaleFactor(2))
+        assertNull(provider.radicalDegreeMetrics(100f))
+        assertEquals(provider.superscriptDrop(70f), provider.superscriptDrop(100f, 70f))
+        assertEquals(provider.subscriptDrop(70f), provider.subscriptDrop(100f, 70f))
+        for (displayStyle in listOf(false, true)) {
+            for (hasRule in listOf(false, true)) {
+                assertEquals(
+                    provider.fractionDenominatorShiftDown(100f, displayStyle),
+                    provider.fractionDenominatorShiftDown(100f, displayStyle, hasRule),
+                )
+            }
+            assertEquals(if (displayStyle) 28f else 12f, provider.stackGapMin(100f, displayStyle), 0.0001f)
+        }
     }
 
     @Test

@@ -32,7 +32,7 @@ internal fun CommandRegistry.installAccentHandlers() {
     val accentMapping = mapOf(
         "hat" to LatexNode.Accent.AccentType.HAT,
         "tilde" to LatexNode.Accent.AccentType.TILDE,
-        "widetilde" to LatexNode.Accent.AccentType.TILDE,
+        "widetilde" to LatexNode.Accent.AccentType.WIDETILDE,
         "bar" to LatexNode.Accent.AccentType.OVERLINE,
         "overline" to LatexNode.Accent.AccentType.OVERLINE,
         "underline" to LatexNode.Accent.AccentType.UNDERLINE,

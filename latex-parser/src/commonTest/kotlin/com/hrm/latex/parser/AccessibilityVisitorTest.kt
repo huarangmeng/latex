@@ -32,6 +32,15 @@ class AccessibilityVisitorTest {
     private val parser = LatexParser()
 
     @Test
+    fun wideTildeIsDistinguishedFromOrdinaryTilde() {
+        assertEquals("x wide tilde", AccessibilityVisitor.describe(parser.parse("""\widetilde{x}""")))
+        assertEquals("x tilde", AccessibilityVisitor.describe(parser.parse("""\tilde{x}""")))
+        val nested = AccessibilityVisitor.describe(parser.parse("""\widetilde{\tilde{x}}_i^2"""))
+        assertTrue(nested.contains("x tilde wide tilde"), nested)
+        assertTrue(nested.contains("sub") && nested.contains("squared"), nested)
+    }
+
+    @Test
     fun testSimpleText() {
         val doc = parser.parse("hello")
         val desc = AccessibilityVisitor.describe(doc)

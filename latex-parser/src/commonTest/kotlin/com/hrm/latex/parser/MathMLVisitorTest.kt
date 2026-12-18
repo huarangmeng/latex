@@ -81,6 +81,19 @@ class MathMLVisitorTest {
     }
 
     @Test
+    fun wideTildeExportsAnExplicitStretchyAccentWithoutChangingTilde() {
+        val wide = MathMLVisitor.convert(parser.parse("""\widetilde{AB}"""))
+        assertTrue(wide.contains("<mover accent=\"true\">"), wide)
+        assertTrue(wide.contains("<mo stretchy=\"true\">~</mo>"), wide)
+        val shifted = MathMLVisitor.convert(parser.parse("""\skew{-4}\widetilde{AB}"""))
+        assertTrue(shifted.contains("lspace=\"${-2f / 18f}em\""), shifted)
+        assertTrue(shifted.contains("<mo stretchy=\"true\">~</mo>"), shifted)
+        val normal = MathMLVisitor.convert(parser.parse("""\tilde{x}"""))
+        assertTrue(normal.contains("<mo>~</mo>"), normal)
+        assertTrue(!normal.contains("stretchy=") && !normal.contains("accent="), normal)
+    }
+
+    @Test
     fun testMathMLWrapper() {
         val doc = parser.parse("x")
         val result = MathMLVisitor.convert(doc)

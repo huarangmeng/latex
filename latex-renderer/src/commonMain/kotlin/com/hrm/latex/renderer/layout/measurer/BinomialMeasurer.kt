@@ -68,9 +68,10 @@ internal class BinomialMeasurer : NodeMeasurer {
         var numeratorShift = provider?.fractionNumeratorShiftUp(
             fontSizePx, displayStyle, hasRule = false
         ) ?: fontSizePx * if (displayStyle) 0.677f else 0.444f
-        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle)
+        var denominatorShift = provider?.fractionDenominatorShiftDown(fontSizePx, displayStyle, hasRule = false)
             ?: fontSizePx * if (displayStyle) 0.686f else 0.345f
-        val clearance = defaultRuleThickness * if (displayStyle) 7f else 3f
+        val clearance = provider?.stackGapMin(fontSizePx, displayStyle)
+            ?: defaultRuleThickness * if (displayStyle) 7f else 3f
         val currentClearance = (numeratorShift - (numLayout.height - numLayout.baseline)) -
             (denLayout.baseline - denominatorShift)
         if (currentClearance < clearance) {

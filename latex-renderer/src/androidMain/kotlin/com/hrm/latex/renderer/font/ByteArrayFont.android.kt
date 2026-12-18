@@ -19,9 +19,12 @@ internal actual fun fontFromBytes(
     style: FontStyle,
 ): Font = MemoryFont(identity, bytes, weight, style)
 
+internal actual fun Font.matchesKatexResource(bytes: ByteArray): Boolean =
+    this is MemoryFont && this.bytes.contentEquals(bytes)
+
 private class MemoryFont(
     private val identity: String,
-    private val bytes: ByteArray,
+    val bytes: ByteArray,
     override val weight: FontWeight,
     override val style: FontStyle,
 ) : AndroidFont(FontLoadingStrategy.Blocking, MemoryFontLoader, FontVariation.Settings()) {

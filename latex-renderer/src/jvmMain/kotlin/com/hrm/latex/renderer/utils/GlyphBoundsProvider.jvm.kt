@@ -22,6 +22,8 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.asComposePath
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
@@ -52,6 +54,12 @@ actual fun measureGlyphBounds(
     }
 }
 
+internal actual fun prepareBundledGlyphOutline(text: String, fontSizePx: Float, fontBytes: ByteArray): BundledGlyphOutline? = try {
+    glyphTypefaceCache.measure(text, fontSizePx, fontBytes, prepareOutline = true)?.outline
+} catch (_: Exception) {
+    null
+}
+
 /**
  * JVM 数组的 equals/hashCode 按身份比较，不扫描字体内容。
  * 字体字节在缓存存续期间必须保持不变；字号属于临时 Font，无需为每个字号保留 Typeface。
@@ -68,7 +76,7 @@ internal class GlyphTypefaceCache(
     private val typefaces = LinkedHashMap<ByteArray, Typeface>(16, 0.75f, true)
 
     @Synchronized
-    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray): GlyphBounds? {
+    fun measure(text: String, fontSizePx: Float, fontBytes: ByteArray, prepareOutline: Boolean = false): GlyphBounds? {
         if (text.isEmpty() || text.hasLoneSurrogate()) return null
         val typeface = typefaces[fontBytes] ?: (createTypeface(fontBytes) ?: return null).also {
             typefaces[fontBytes] = it
@@ -82,7 +90,8 @@ internal class GlyphTypefaceCache(
         return Font(typeface, fontSizePx).use { font ->
             // 获取字符串对应的 glyph IDs。
             val glyphIds = font.getStringGlyphs(text)
-            if (glyphIds.isEmpty()) return@use null
+            // glyph 0 is this face's .notdef, not the glyph Compose selects via fallback.
+            if (glyphIds.isEmpty() || glyphIds.any { it.toInt() == 0 }) return@use null
 
             // 获取每个 glyph 的精确 bounding box。
             val glyphBoundsArray = font.getBounds(glyphIds)
@@ -102,7 +111,15 @@ internal class GlyphTypefaceCache(
             val ascentPx = (-minTop).coerceAtLeast(0f)
             val descentPx = maxBottom.coerceAtLeast(0f)
             val inkWidth = font.measureTextWidth(text)
-            GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom)
+            GlyphBounds(ascentPx, descentPx, inkWidth, inkTopPx = minTop, inkBottomPx = maxBottom).also { bounds ->
+                if (prepareOutline) {
+                    glyphIds.singleOrNull()?.let { font.getPath(it) }?.let { path ->
+                        val ink = path.computeTightBounds()
+                        if (ink.isEmpty) path.close() else bounds.outline = BundledGlyphOutline(path.asComposePath(),
+                            ComposeRect(ink.left, ink.top, ink.right, ink.bottom), inkWidth)
+                    }
+                }
+            }
         }
     }
 

@@ -120,6 +120,12 @@ object CursorCalculator {
         verticalPadding: Float
     ): CursorPosition? {
         if (layoutMap.size == 0) return null
+        layoutMap.positionedEntryAt(cursorOffset)?.let { entry ->
+            resolveCompoundCursorPosition(entry, cursorOffset, horizontalPadding, verticalPadding)?.let { return it }
+            val range = innerContentRange(entry.node) ?: checkNotNull(entry.node.sourceRange)
+            val fraction = ((cursorOffset - range.start).toFloat() / range.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+            return CursorPosition(entry.relX + entry.width * fraction + horizontalPadding, entry.relY + verticalPadding, entry.height)
+        }
 
         // 策略 1：复合节点子结构末尾（最高优先级）
         //
@@ -207,13 +213,17 @@ object CursorCalculator {
         val contentX = px - horizontalPadding
         val contentY = py - verticalPadding
 
-        val entry = layoutMap.hitTest(contentX, contentY)
-        if (entry == null) {
+        val hit = layoutMap.hitTest(contentX, contentY)
+        if (hit == null) {
             // 点击不在任何节点的矩形内 → 找最近的节点
             return hitTestNearestEntry(contentX, contentY, layoutMap, textLength)
         }
-
-        val range = entry.node.sourceRange ?: return textLength
+        if (hit.node is LatexNode.DiagramConnector) {
+            return hit.node.sourceRange?.start?.coerceIn(0, textLength) ?: textLength
+        }
+        val entry = layoutMap.nearestPositionedChild(hit, contentX, contentY) ?: hit
+        val range = if (layoutMap.isPositioned(entry)) innerContentRange(entry.node) else entry.node.sourceRange
+        if (range == null) return textLength
 
         // 对复合节点做子结构 hit-test
         val subOffset = resolveCompoundHitTest(

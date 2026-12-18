@@ -92,11 +92,10 @@ fun Latex(
 
     // 缓存 MathFontProvider 实例：Provider 不是 data class，每次创建新实例会导致
     // RenderContext 的 equals 失效，进而使下游 remember(context) 永远 miss。
-    val provider = remember(fontFamilies) {
-        MathFontProviderFactory.create(fontFamilies)
+    val provider = remember(fontFamilies, config.mathFontProvider) {
+        config.mathFontProvider ?: MathFontProviderFactory.create(fontFamilies)
     }
 
-    // 配置中的字体与默认字体的异步字节更新均参与上下文缓存。
     val context = remember(config, isDarkTheme, fontFamilies, provider) {
         config.toContext(isDarkTheme, fontFamilies, provider)
     }
@@ -237,7 +236,9 @@ private fun LatexDocument(
     }
 
     // 使用 LatexRenderer 共享逻辑进行测量（与导出路径共用同一份代码）
-    val renderResult = remember(children, context, density, measurer, highlightRanges, layoutCache, layoutMap) {
+    val renderResult = remember(
+        children, context, density, measurer, highlightRanges, layoutCache, layoutMap
+    ) {
         layoutMap?.clear()
         LatexRenderer.measure(children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
     }

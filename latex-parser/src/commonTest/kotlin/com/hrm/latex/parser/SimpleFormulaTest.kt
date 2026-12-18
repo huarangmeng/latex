@@ -25,6 +25,7 @@ package com.hrm.latex.parser
 
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.model.SourceRange
+import com.hrm.latex.parser.util.LatexPrinter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -320,6 +321,30 @@ class SimpleFormulaTest {
         assertEquals(LatexNode.Accent.AccentType.TILDE, accent.accentType)
     }
     
+    @Test
+    fun testWideTildeKeepsItsOwnSemanticThroughComposition() {
+        val source = """\widetilde{\tilde{x}+\widetilde{AB}}_i^2"""
+        val doc = parser.parse(source)
+        fun accents(node: LatexNode): List<LatexNode.Accent.AccentType> =
+            listOfNotNull((node as? LatexNode.Accent)?.accentType) + node.children().flatMap(::accents)
+        assertEquals(
+            listOf(LatexNode.Accent.AccentType.WIDETILDE, LatexNode.Accent.AccentType.TILDE,
+                LatexNode.Accent.AccentType.WIDETILDE),
+            accents(doc)
+        )
+        assertTrue(LatexPrinter().print(doc).contains("Accent(WIDETILDE,"))
+        val shifted = assertIs<LatexNode.Accent>(parser.parse("""\skew{-4}\widetilde{AB}""").children.single())
+        assertEquals(LatexNode.Accent.AccentType.WIDETILDE, shifted.accentType)
+        assertEquals(-2f, shifted.skewMu)
+        val oldOrder = ("HAT TILDE BAR DOT DDOT DDDOT VEC OVERLINE UNDERLINE OVERBRACE UNDERBRACE " +
+            "WIDEHAT OVERRIGHTARROW OVERLEFTARROW CANCEL BCANCEL XCANCEL GRAVE ACUTE CHECK BREVE RING " +
+            "OVERBRACKET UNDERBRACKET WIDECHECK OVERLEFTRIGHTARROW UNDERLEFTARROW UNDERRIGHTARROW " +
+            "OVERPAREN UNDERPAREN DDDDOT CENTER_NOT SLASHED OVER_RIGHT_DOUBLE OVER_LEFT_HARPOON " +
+            "OVER_RIGHT_HARPOON UNDER_BOTH_ARROWS OVER_GROUP UNDER_GROUP OVER_SEGMENT UNDER_SEGMENT UNDER_TILDE").split(' ')
+        assertEquals(oldOrder, LatexNode.Accent.AccentType.entries.take(oldOrder.size).map { it.name })
+        assertEquals(oldOrder.size, LatexNode.Accent.AccentType.WIDETILDE.ordinal)
+    }
+
     @Test
     fun testOverline() {
         val doc = parser.parse("\\overline{AB}")

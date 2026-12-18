@@ -176,7 +176,8 @@ internal class ParseSession(
         }
     }
 
-    override val tokenStream = LatexTokenStream(tokens)
+    override var tokenStream = LatexTokenStream(tokens)
+        private set
     internal val hasIncompleteStructure: Boolean get() = tokenStream.hasIncompleteStructure
     internal var completePrefixEnd = 0
         private set
@@ -608,6 +609,32 @@ internal class ParseSession(
             return LatexNode.Group(children, sourceRange = tokenStream.rangeFrom(opening.range.start))
         } finally {
             popScope()
+        }
+    }
+
+    override fun parseNestedMathList(isTerminator: (LatexToken?) -> Boolean): List<LatexNode> {
+        val outerLevels = levels
+        // A CD cell or label can add a group below the diagram or connector.
+        levels++
+        deepestLevel = maxOf(deepestLevel, levels)
+        return try { parseMathList(isTerminator = isTerminator) } finally { levels = outerLevels }
+    }
+
+    override fun parseNestedMathList(tokens: List<LatexToken>): List<LatexNode> {
+        if (tokens.isEmpty()) return emptyList()
+        val outer = tokenStream
+        val end = tokens.last().range.end
+        // The label's EOF bounds macro arguments without marking the outer input incomplete.
+        tokenStream = LatexTokenStream(tokens + LatexToken.EOF(SourceRange(end, end))).also {
+            it.commandParser = commandParser
+            it.diagnostics = diagnostics
+            it.invalidateExpansion()
+        }
+        return try {
+            parseNestedMathList { it == null || it is LatexToken.EOF }
+        } finally {
+            tokenStream = outer
+            outer.invalidateExpansion()
         }
     }
 

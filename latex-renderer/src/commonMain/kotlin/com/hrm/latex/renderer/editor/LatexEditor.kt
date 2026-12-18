@@ -297,7 +297,7 @@ private fun DrawScope.drawSelectionHighlight(
     renderInfo: EditorRenderInfo,
     color: Color
 ) {
-    val entries = editorState.layoutMap.entriesInRange(
+    val entries = editorState.layoutMap.selectionEntries(
         com.hrm.latex.parser.model.SourceRange(selection.first, selection.last + 1)
     )
     for (entry in entries) {

@@ -22,6 +22,15 @@
 
 package com.hrm.latex.renderer.utils
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.hrm.latex.renderer.font.MathFontProvider
+import com.hrm.latex.renderer.font.RadicalDegreeMetrics
+import com.hrm.latex.renderer.font.katexMathFontProvider
+import com.hrm.latex.renderer.layout.NodeLayout
+import com.hrm.latex.renderer.layout.measurer.RootMeasurer
+import com.hrm.latex.renderer.model.RenderContext
+import com.hrm.latex.renderer.model.systemLatexFontFamilies
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -54,6 +63,64 @@ class VerticalDelimiterGeometryTest {
             absoluteTolerance = 1e-5f
         )
     }
+
+    @Test
+    fun rootDegreeMetricsUseRaisedBottomAndIncludeSignedKernsInBounds() {
+        val index = NodeLayout(60f, 30f, 24f) { _, _ -> }
+        val provider = object : MathFontProvider by katexMathFontProvider(systemLatexFontFamilies()) {
+            override fun radicalDegreeMetrics(fontSizePx: Float) = RadicalDegreeMetrics(0.6f, 3f, -8f)
+        }
+        val layout = rootLayout(index, provider)
+        assertEquals(87.6f, layout.width, 0.0001f)
+        assertEquals(54f, layout.height, 0.0001f)
+        assertEquals(52f, layout.baseline, 0.0001f)
+        val tallerBody = rootLayout(index, provider, targetHeight = 60f)
+        assertEquals(60f, tallerBody.height, 0.0001f)
+        assertEquals(58f, tallerBody.baseline, 0.0001f)
+
+        val negativeKerns = object : MathFontProvider by provider {
+            override fun radicalDegreeMetrics(fontSizePx: Float) = RadicalDegreeMetrics(0.6f, -4f, -70f)
+        }
+        val overhanging = rootLayout(index, negativeKerns)
+        assertEquals(70f, overhanging.width, 0.0001f)
+        assertEquals(layout.height, overhanging.height)
+        assertEquals(layout.baseline, overhanging.baseline)
+    }
+
+    @Test
+    fun rootWithoutDegreeNeverQueriesKernsAndLegacyPlacementKeepsItsBounds() {
+        val provider = object : MathFontProvider by katexMathFontProvider(systemLatexFontFamilies()) {
+            override fun radicalDegreeMetrics(fontSizePx: Float): RadicalDegreeMetrics = error("No degree")
+        }
+        val plain = rootLayout(null, provider)
+        assertEquals(32.6f, plain.width, 0.0001f)
+        assertEquals(40f, plain.height, 0.0001f)
+        assertEquals(38f, plain.baseline, 0.0001f)
+
+        val legacy = rootLayout(NodeLayout(4f, 8f, 6f) { _, _ -> })
+        assertEquals(plain.width, legacy.width)
+        assertEquals(plain.height, legacy.height)
+        assertEquals(plain.baseline, legacy.baseline)
+        val longIndex = rootLayout(NodeLayout(60f, 30f, 24f) { _, _ -> })
+        assertEquals(60f, longIndex.width)
+        assertEquals(58f, longIndex.height, 0.0001f)
+        assertEquals(56f, longIndex.baseline, 0.0001f)
+    }
+
+    private fun rootLayout(
+        index: NodeLayout?,
+        provider: MathFontProvider? = null,
+        targetHeight: Float = 40f,
+    ): NodeLayout =
+        RootMeasurer().layoutRoot(
+            surd = NodeLayout(20f, 40f, 32f) { _, _ -> },
+            content = NodeLayout(10f, 10f, 8f) { _, _ -> },
+            index = index,
+            ruleThickness = 0.8f,
+            fontSizePx = 20f,
+            context = RenderContext(fontSize = 20.sp, color = Color.Black, mathFontProvider = provider),
+            targetHeight = targetHeight,
+        )
 
     private fun geometry(lineCount: Int, targetHeight: Float): VerticalDelimiterGeometry =
         DelimiterRenderer.calculateVerticalDelimiterGeometry(

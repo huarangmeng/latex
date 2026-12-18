@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.parser.model.LatexNode.Accent.AccentType
 import com.hrm.latex.renderer.font.KaTeXFontMetrics
 import com.hrm.latex.renderer.layout.NodeLayout
@@ -43,6 +44,7 @@ import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.textStyle
 import com.hrm.latex.renderer.utils.LayoutUtils
 import com.hrm.latex.renderer.utils.MathConstants
+import com.hrm.latex.renderer.utils.measureGlyphBounds
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.reflect.KClass
@@ -101,6 +103,7 @@ internal class AccentMeasurer : NodeMeasurer {
             }
         }
         val contentLayout = measureGroup(listOf(node.content), context.copy(isCramped = true))
+        measurePreparedHorizontalAccent(node, contentLayout, context, density)?.let { return it }
 
         if (node.accentType in stretchedDecorations) {
             return measureStretchedDecoration(node, contentLayout, context, density)
@@ -148,8 +151,10 @@ internal class AccentMeasurer : NodeMeasurer {
             else -> ""
         }
 
+        val customProvider = context.mathFontProvider?.takeUnless { it.usesKaTeXSizeFonts }
         val accentContext = context.copy(
-            fontFamily = context.fontFamilies?.main ?: context.fontFamily,
+            fontFamily = customProvider?.fontFamilyFor(MathFontRole.ROMAN)
+                ?: context.fontFamilies?.main ?: context.fontFamily,
             fontStyle = FontStyle.Normal,
             fontWeight = FontWeight.Normal
         )
@@ -158,37 +163,45 @@ internal class AccentMeasurer : NodeMeasurer {
         val accentMetrics = KaTeXFontMetrics.mainAccentVerticalMetrics(accentChar.first().code)
         val accentHeight = fontSizePx * accentMetrics.height
         val accentDepth = fontSizePx * accentMetrics.depth
-        val accentBoxHeight = accentHeight + accentDepth
-
-        val accentLayout = NodeLayout(
-            result.size.width.toFloat(),
-            accentBoxHeight,
-            accentHeight
-        ) { x, y ->
-            drawText(result, topLeft = Offset(x, y + accentHeight - result.firstBaseline))
+        val ink = customProvider?.fontBytes(MathFontRole.ROMAN)?.let {
+            measureGlyphBounds(accentChar, fontSizePx, it)
         }
-
-        val baseChar = singleBaseCharacter(node.content)
-        val glyphAdvance = (contentLayout.width - contentLayout.italicCorrection).coerceAtLeast(0f)
-        val attachment = if (baseChar != null) {
-            context.mathFontProvider?.topAccentAttachment(baseChar, fontSizePx, glyphAdvance)
-                ?.takeIf { it >= 0f } ?: glyphAdvance / 2f
+        // 非 KaTeX 的 spacing accent 不具有 KaTeX 的基线，必须用同字体的有符号墨迹边界。
+        val inkTop = ink?.inkTopPx ?: -result.firstBaseline
+        val inkBottom = ink?.inkBottomPx ?: (result.size.height - result.firstBaseline)
+        val accentLayout = if (customProvider == null) {
+            NodeLayout(result.size.width.toFloat(), accentHeight + accentDepth, accentHeight) { x, y ->
+                drawText(result, topLeft = Offset(x, y + accentHeight - result.firstBaseline))
+            }
         } else {
-            contentLayout.width / 2f
+            NodeLayout(result.size.width.toFloat(), inkBottom - inkTop, max(0f, -inkTop)) { x, y ->
+                drawText(result, topLeft = Offset(x, y - inkTop - result.firstBaseline))
+            }
         }
-        val rawAccentLeft = attachment - accentLayout.width / 2f + fontSizePx * node.skewMu / 18f
+
+        val attachment = baseAttachment(node.content, contentLayout, context, fontSizePx, contentLayout.width / 2f)
+        val accentAttachment = customProvider?.topAccentAttachment(accentChar, fontSizePx, accentLayout.width)
+            ?.takeIf { it.isFinite() } ?: accentLayout.width / 2f
+        val rawAccentLeft = attachment - accentAttachment + fontSizePx * node.skewMu / 18f
         val left = min(0f, rawAccentLeft)
         val right = max(contentLayout.width, rawAccentLeft + accentLayout.width)
         val width = right - left
         val contentX = -left
         val accentX = rawAccentLeft - left
-        val vertical = calculateKaTeXAccentVerticalPlacement(
-            baseHeight = contentLayout.baseline,
-            baseDepth = contentLayout.height - contentLayout.baseline,
-            accentHeight = accentHeight,
-            accentDepth = accentDepth,
-            xHeight = context.mathFontProvider?.xHeight(fontSizePx) ?: fontSizePx * 0.431f
-        )
+        val vertical = if (customProvider == null) {
+            calculateKaTeXAccentVerticalPlacement(
+                baseHeight = contentLayout.baseline,
+                baseDepth = contentLayout.height - contentLayout.baseline,
+                accentHeight = accentHeight,
+                accentDepth = accentDepth,
+                xHeight = context.mathFontProvider?.xHeight(fontSizePx) ?: fontSizePx * 0.431f
+            )
+        } else {
+            calculateInkAccentVerticalPlacement(
+                contentLayout.height, contentLayout.baseline, accentLayout.height,
+                max(0f, customProvider.fractionRuleThickness(fontSizePx))
+            )
+        }
 
         return NodeLayout(
             width,
@@ -215,12 +228,10 @@ internal class AccentMeasurer : NodeMeasurer {
         val arrowHeadLength = fontSizePx * 0.12f
         val gap = fontSizePx * 0.04f
 
-        val glyphAdvance = (contentLayout.width - contentLayout.italicCorrection).coerceAtLeast(0f)
-        val baseChar = singleBaseCharacter(contentNode)
-        val attachment = baseChar?.let {
-            context.mathFontProvider?.topAccentAttachment(it, fontSizePx, glyphAdvance)
-                ?.takeIf { value -> value >= 0f }
-        } ?: glyphAdvance / 2f
+        val attachment = baseAttachment(
+            contentNode, contentLayout, context, fontSizePx,
+            (contentLayout.width - contentLayout.italicCorrection).coerceAtLeast(0f) / 2f
+        )
 
         val rawArrowLeft = attachment - arrowWidth / 2f + fontSizePx * skewMu / 18f
         val left = min(0f, rawArrowLeft - strokeHalf)
@@ -261,11 +272,57 @@ internal class AccentMeasurer : NodeMeasurer {
         }
     }
 
+    private fun baseAttachment(
+        node: LatexNode,
+        layout: NodeLayout,
+        context: RenderContext,
+        fontSizePx: Float,
+        fallback: Float
+    ): Float {
+        val advance = (layout.width - layout.italicCorrection).coerceAtLeast(0f)
+        if (context.mathFontProvider?.usesKaTeXSizeFonts == false) {
+            return layout.topAccentAttachment ?: fallback
+        }
+        val character = singleBaseCharacter(node) ?: return fallback
+        return context.mathFontProvider?.topAccentAttachment(character, fontSizePx, advance)
+            ?.takeIf { it >= 0f } ?: advance / 2f
+    }
+
     private fun singleBaseCharacter(node: LatexNode): String? = when (node) {
         is LatexNode.Text -> node.content.takeIf { it.length == 1 }
         is LatexNode.Symbol -> node.unicode.ifEmpty { node.symbol }.takeIf { it.length == 1 }
         is LatexNode.Group -> node.children.singleOrNull()?.let(::singleBaseCharacter)
         else -> null
+    }
+
+    /** 先尝试真实横向字形；缺失能力仍由原来的宽重音／装饰分支完整回退。 */
+    private fun measurePreparedHorizontalAccent(
+        node: LatexNode.Accent, body: NodeLayout, context: RenderContext, density: Density,
+    ): NodeLayout? {
+        val type = node.accentType
+        val codePoint = when (type) {
+            AccentType.WIDEHAT -> 0x0302
+            AccentType.WIDETILDE -> 0x0303
+            AccentType.OVERBRACE -> 0x23de
+            AccentType.UNDERBRACE -> 0x23df
+            else -> return null
+        }
+        val fontSizePx = with(density) { context.fontSize.toPx() }
+        val prepared = context.mathFontProvider?.stretchHorizontal(codePoint, fontSizePx, body.width) ?: return null
+        val attachment = if (type == AccentType.WIDEHAT || type == AccentType.WIDETILDE) {
+            baseAttachment(node.content, body, context, fontSizePx, body.width / 2f)
+        } else body.width / 2f
+        val rawLeft = attachment - prepared.topAccentAttachmentPx - prepared.origin.x + fontSizePx * node.skewMu / 18f
+        val left = min(0f, rawLeft)
+        val right = max(body.width, rawLeft + prepared.widthPx)
+        val gap = fontSizePx * if (type == AccentType.WIDETILDE) 0.07f else MathConstants.WIDE_ACCENT_DEFAULT_GAP
+        val isUnder = type == AccentType.UNDERBRACE
+        val contentY = if (isUnder) 0f else prepared.heightPx + gap
+        val accentY = if (isUnder) body.height + gap else 0f
+        return NodeLayout(right - left, body.height + prepared.heightPx + gap, body.baseline + contentY) { x, y ->
+            prepared.draw(this, context.color, x + rawLeft - left, y + accentY)
+            body.draw(this, x - left, y + contentY)
+        }
     }
 
     private fun measureStretchedDecoration(
@@ -316,7 +373,8 @@ internal class AccentMeasurer : NodeMeasurer {
                         lineTo(width, tip)
                     }
                 }
-                AccentType.UNDER_TILDE -> {
+                // Font-independent wide waves; do not stretch an ordinary tilde glyph.
+                AccentType.WIDETILDE, AccentType.UNDER_TILDE -> {
                     moveTo(0f, ink / 2f)
                     cubicTo(width / 6f, 0f, width / 3f, 0f, width / 2f, ink / 2f)
                     cubicTo(width * 2f / 3f, ink, width * 5f / 6f, ink, width, ink / 2f)
@@ -328,9 +386,12 @@ internal class AccentMeasurer : NodeMeasurer {
         val extra = ink + gap + stroke
         val bodyTop = if (below) 0f else extra
         val accentTop = if (below) body.height + gap else 0f
-        return NodeLayout(width + stroke, body.height + extra, bodyTop + body.baseline) { x, y ->
-            body.draw(this, x + (width + stroke - body.width) / 2f, y + bodyTop)
-            withTransform({ translate(left = x + stroke / 2f, top = y + accentTop + stroke / 2f) }) {
+        val skew = if (type == AccentType.WIDETILDE) em * node.skewMu / 18f else 0f
+        val bodyX = max(0f, -skew) + (width + stroke - body.width) / 2f
+        val accentX = max(0f, skew) + stroke / 2f
+        return NodeLayout(width + stroke + kotlin.math.abs(skew), body.height + extra, bodyTop + body.baseline) { x, y ->
+            body.draw(this, x + bodyX, y + bodyTop)
+            withTransform({ translate(left = x + accentX, top = y + accentTop + stroke / 2f) }) {
                 drawPath(path, context.color, style = Stroke(stroke))
             }
         }
@@ -340,7 +401,8 @@ internal class AccentMeasurer : NodeMeasurer {
         val underDecorations = setOf(AccentType.UNDER_BOTH_ARROWS, AccentType.UNDER_GROUP,
             AccentType.UNDER_SEGMENT, AccentType.UNDER_TILDE)
         val stretchedDecorations = underDecorations + setOf(AccentType.OVER_RIGHT_DOUBLE,
-            AccentType.OVER_LEFT_HARPOON, AccentType.OVER_RIGHT_HARPOON, AccentType.OVER_GROUP, AccentType.OVER_SEGMENT)
+            AccentType.OVER_LEFT_HARPOON, AccentType.OVER_RIGHT_HARPOON, AccentType.OVER_GROUP, AccentType.OVER_SEGMENT,
+            AccentType.WIDETILDE)
     }
 
     /**
@@ -677,6 +739,22 @@ internal class AccentMeasurer : NodeMeasurer {
             contentLayout.draw(this, contentX, contentY)
         }
     }
+}
+
+/** 非 KaTeX 重音使用已归一化的墨迹盒，不能沿用 KaTeX 字符的负 clearance。 */
+internal fun calculateInkAccentVerticalPlacement(
+    baseHeight: Float,
+    baseBaseline: Float,
+    accentInkHeight: Float,
+    gap: Float
+): AccentVerticalPlacement {
+    val contentY = accentInkHeight + gap
+    return AccentVerticalPlacement(
+        totalHeight = contentY + baseHeight,
+        baseline = contentY + baseBaseline,
+        contentY = contentY,
+        accentY = 0f
+    )
 }
 
 /** KaTeX `firstBaseline` vlist placement for a non-stretchy accent. */
