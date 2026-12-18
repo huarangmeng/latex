@@ -15,6 +15,8 @@ Main modules:
 - `latex-base`: shared base types and SDK entry points
 - `latex-parser`: tokenizer, parser, AST, incremental parsing, diagnostics, visitors
 - `latex-renderer`: Compose measurement and rendering engine
+- `latex-fonts-katex`: optional bundled KaTeX font resources
+- `latex-fonts-opentype`: optional OpenType MATH metrics and platform glyph rendering
 - `latex-preview`: local preview/sample dataset
 - `latex-benchmark`: benchmark-only module
 - `composeApp`: Compose Multiplatform demo app
@@ -33,6 +35,8 @@ Use exact commands unless the user asks otherwise:
 - Parser tests direct: `./gradlew :latex-parser:cleanJvmTest :latex-parser:jvmTest`
 - One parser test: `./gradlew :latex-parser:jvmTest --tests "*SpecialEffectTest"`
 - Renderer JVM compile: `./gradlew :latex-renderer:compileKotlinJvm`
+- Prepare real fonts and licenses from the repository root before running `./gradlew jvmTest`, OpenType tests or Android instrumentation tests: `python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources`
+- OpenType JVM tests: `./gradlew :latex-fonts-opentype:jvmTest`
 - Preview JVM compile: `./gradlew :latex-preview:compileKotlinJvm`
 - Full checks: `./gradlew check`
 - Clean: `./gradlew clean`

@@ -267,7 +267,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [23, 36]
+        # PR 覆盖最低版本的文件加载路径，合入 master 后同时验证高版本的内存加载路径。
+        api: ${{ fromJSON(github.event_name == 'pull_request' && '[23]' || '[23, 36]') }}
     steps:
       - name: 检出代码
         uses: actions/checkout@v6

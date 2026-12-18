@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import org.gradle.api.tasks.testing.AbstractTestTask
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
@@ -96,28 +97,33 @@ val verifyOpenTypeTestFonts = tasks.register("verifyOpenTypeTestFonts") {
     val directory = openTypeTestResources.map {
         it.dir("composeResources/com.hrm.latex.fonts.opentype.tests/files/opentype-test-fonts")
     }
-    inputs.dir(directory)
+    // A missing directory must reach the check below so it can print the setup command.
+    inputs.files(directory.map { it.asFileTree })
     doLast {
+        val prepare = "python3 -I tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources"
+        val fonts = directory.get().asFile
         val hashes = mapOf(
             "NewCMMath-Regular.otf" to "d66ac1cc91c55c24d3636ae2df1238076debdff51841f9893fc5419cc2df3df7",
             "STIXTwoMath-Regular.otf" to "3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c",
         )
         hashes.forEach { (name, expected) ->
-            val font = directory.get().file(name).asFile
-            check(font.isFile) { "Run tools/prepare_opentype_test_fonts.py --output build/opentype-test-resources first" }
+            val font = fonts.resolve(name)
+            check(font.isFile) { "Missing OpenType test font: $name. Run from the repository root: $prepare" }
             val digest = MessageDigest.getInstance("SHA-256").digest(font.readBytes())
                 .joinToString("") { "%02x".format(it.toInt() and 255) }
-            check(digest == expected) { "Unexpected OpenType test font: $name ($digest)" }
+            check(digest == expected) { "Unexpected OpenType test font: $name ($digest). Run from the repository root: $prepare" }
         }
         listOf("NCM-GUST-FONT-LICENSE.txt", "NCM-LPPL-1.3c.txt", "STIX-OFL.txt", "FONT-SOURCES.txt")
-            .forEach { check(directory.get().file(it).asFile.length() > 0) { "Missing test font license: $it" } }
+            .forEach { name ->
+                val file = fonts.resolve(name)
+                check(file.isFile && file.length() > 0) { "Missing test font license: $name. Run from the repository root: $prepare" }
+            }
     }
 }
 
-tasks.matching {
-    !it.name.startsWith("clean") && (it.name.endsWith("Test") ||
-        (it.name.contains("Test") && it.name.endsWith("Resources")))
-}.configureEach { dependsOn(verifyOpenTypeTestFonts) }
+tasks.withType<AbstractTestTask>().configureEach {
+    dependsOn(verifyOpenTypeTestFonts)
+}
 
 mavenPublishing {
     publishToMavenCentral(true)
