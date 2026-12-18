@@ -200,7 +200,7 @@
 - ✅ `matrix*`, `pmatrix*`, `bmatrix*`, `Bmatrix*`, `vmatrix*`, `Vmatrix*` 及 `[l|c|r]` 对齐
 - ✅ `smallmatrix*`, `subarray` 紧凑矩阵环境
 - ✅ `\arraystretch`、`\arraycolsep`、`\setlength{\arraycolsep}{...}` 控制行列间距，`\hdashline` 绘制虚线；同步布局与导出。
-- ✅ AMS `CD` 矩形交换图：`@>`、`@<`、`@A`、`@V` 各带两个可为空的标签，先识别标签边界再展开宏；支持 `@)`、`@(`、`@=`、`@|`、`@\vert`、`@.` 和 `\\[长度]` 行距。支持有作用域的 `\minCDarrowwidth` 直赋及 `\setlength`。不包含斜箭头或 TikZ。
+- ✅ AMS `CD` 矩形交换图支持 `@>`、`@<`、`@A`、`@V`，各带两个可为空的标签，先识别标签边界再展开宏。支持 `@)`、`@(`、`@=`、`@|`、`@\vert`、`@.` 和 `\\[长度]` 行距，以及有作用域的 `\minCDarrowwidth` 直赋及 `\setlength`。行尾横向连接符或 `&` 后缺少对象时报告诊断并继续解析下一行，可用 `{}` 显式留空。斜箭头和 TikZ 在支持范围之外。
 
 ### ❌ 缺失
 - 无

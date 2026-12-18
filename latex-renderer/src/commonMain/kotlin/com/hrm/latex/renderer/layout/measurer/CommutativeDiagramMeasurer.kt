@@ -32,6 +32,7 @@ import com.hrm.latex.parser.model.LatexNode.ExtensibleArrow.Direction
 import com.hrm.latex.renderer.layout.NodeLayout
 import com.hrm.latex.renderer.layout.PositionedNodeLayout
 import com.hrm.latex.renderer.model.RenderContext
+import com.hrm.latex.renderer.model.TextDirection
 import com.hrm.latex.renderer.model.applyMathStyle
 import com.hrm.latex.renderer.model.toScriptStyle
 import com.hrm.latex.renderer.utils.LayoutUtils
@@ -103,11 +104,41 @@ internal class CommutativeDiagramMeasurer : NodeMeasurer {
                     gap?.let { parseDimension("${it.number}${it.unit}", style, density).takeIf(Float::isFinite) } ?: 0f
                 }
                 measureGrid(node.rows, rowGaps, em * 0.25f, axisHeight) { cell ->
-                    if (cell is DiagramConnector) measureConnector(cell) else Cell(measureNode(cell, cellContext))
+                    val edge = (cell as? LatexNode.Group)?.children?.lastOrNull() as? DiagramConnector
+                    when {
+                        cell is DiagramConnector -> measureConnector(cell)
+                        cell is LatexNode.Group && edge != null && edge.kind in verticalKinds -> {
+                            val content = measureGroup(cell.children.dropLast(1), cellContext)
+                            placeBesideConnector(content, edge, measureConnector(edge), style.textDirection)
+                        }
+                        else -> Cell(measureNode(cell, cellContext))
+                    }
                 }
             }
             else -> error("Unsupported node type: ${node::class.simpleName}")
         }
+    }
+
+    private val verticalKinds = setOf(Kind.UP, Kind.DOWN, Kind.VERTICAL_EQUAL)
+
+    // A recovered object and its vertical edge share a cell. Align the shaft with the column.
+    private fun placeBesideConnector(
+        content: NodeLayout, edge: DiagramConnector, connector: Cell, direction: TextDirection,
+    ): Cell {
+        val arrow = connector.layout
+        val baseline = maxOf(content.baseline, arrow.baseline)
+        val height = baseline + maxOf(content.height - content.baseline, arrow.height - arrow.baseline)
+        val arrowX = if (direction == TextDirection.RTL) 0f else content.width
+        val contentX = if (direction == TextDirection.RTL) arrow.width else 0f
+        val contentY = baseline - content.baseline
+        val arrowY = baseline - arrow.baseline
+        val layout = NodeLayout(content.width + arrow.width, height, baseline) { x, y ->
+            content.draw(this, x + contentX, y + contentY)
+            arrow.draw(this, x + arrowX, y + arrowY)
+        }
+        layout.childPlacements = content.childPlacements.map { it.copy(x = it.x + contentX, y = it.y + contentY) } +
+            PositionedNodeLayout(edge, arrow, arrowX, arrowY)
+        return Cell(layout, arrowX + connector.anchorX)
     }
 
     private fun measureGrid(

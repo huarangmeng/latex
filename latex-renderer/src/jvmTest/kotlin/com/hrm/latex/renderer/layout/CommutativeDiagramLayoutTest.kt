@@ -46,6 +46,20 @@ class CommutativeDiagramLayoutTest {
     )
 
     @Test
+    fun objectBeforeVerticalConnectorDoesNotShiftItsShaft() {
+        val source = """\begin{CD}A @>>> B \\ LongObject @VaVbV @AAA \\ C @>>> D\end{CD}"""
+        val diagram = LatexParser().parse(source).children.single() as CommutativeDiagram
+        val layout = measure(diagram)
+        val top = layout.childPlacements.first()
+        val mixed = layout.childPlacements.single { it.node === diagram.rows[1][0] }
+        val arrow = mixed.layout.childPlacements.single { it.node is DiagramConnector }
+        val (left, right) = arrow.layout.childPlacements
+        val shaft = mixed.x + arrow.x + (left.x + left.layout.width + right.x) / 2f
+        assertEquals(top.x + top.layout.width / 2f, shaft, 0.01f)
+        assertContained(layout)
+    }
+
+    @Test
     fun bundledFontInkStaysInsideSharedGridAndVerticalShaftStaysCentered() {
         val a = LatexNode.Text("A")
         val b = LatexNode.Text("B")

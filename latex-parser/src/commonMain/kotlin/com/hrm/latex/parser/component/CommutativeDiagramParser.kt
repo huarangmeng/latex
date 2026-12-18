@@ -33,22 +33,35 @@ internal class CommutativeDiagramParser(
     private fun parseRow(verticalRow: Boolean): List<LatexNode> {
         val row = mutableListOf<LatexNode>()
         var trailingGap = false
-        var needsObject = false
+        var pendingObject: SourceRange? = null
         while (true) {
             context.pushScope()
             try {
                 val content = readPart()
                 val marker = consume('@')
                 if (marker == null) {
-                    if (stream.peek() is LatexToken.Ampersand) {
+                    val separator = stream.peek()
+                    if (separator is LatexToken.Ampersand) {
                         row.add(content ?: LatexNode.Group(emptyList()))
                         stream.advance()
                         trailingGap = false
-                        needsObject = true
+                        pendingObject = separator.range
                         continue
                     }
-                    if (content != null || needsObject) row.add(content ?: LatexNode.Group(emptyList()))
-                    else if (trailingGap) row.removeAt(row.lastIndex)
+                    when {
+                        content != null -> row.add(content)
+                        trailingGap -> row.removeAt(row.lastIndex)
+                        pendingObject != null -> {
+                            // Keep the destination cell even when the connector already has a diagnostic.
+                            if (row.last() !is LatexNode.Error) {
+                                context.diagnostics.add(ParseDiagnostic(
+                                    pendingObject, "Missing object at the end of a CD row",
+                                    ParseDiagnostic.Severity.ERROR, ParseDiagnostic.Category.INVALID_ARGUMENT,
+                                ))
+                            }
+                            row.add(LatexNode.Group(emptyList()))
+                        }
+                    }
                     return row
                 }
 
@@ -60,12 +73,12 @@ internal class CommutativeDiagramParser(
                     ))
                     row.add(LatexNode.Group(emptyList()))
                     trailingGap = true
-                    needsObject = false
+                    pendingObject = null
                 } else {
                     row.add(content ?: LatexNode.Group(emptyList()))
                     row.add(edge)
                     trailingGap = false
-                    needsObject = true
+                    pendingObject = edge.sourceRange
                 }
             } finally {
                 context.popScope()

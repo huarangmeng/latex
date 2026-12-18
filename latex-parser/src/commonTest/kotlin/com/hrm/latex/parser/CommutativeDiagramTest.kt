@@ -16,6 +16,24 @@ import kotlin.test.assertTrue
 
 class CommutativeDiagramTest {
     @Test
+    fun reportsMissingObjectAtRowBoundaryAndKeepsTheFollowingRow() {
+        for (separator in listOf("@>>>", "&")) {
+            for (suffix in listOf("", """\\ @VVV @AAA \\ C @>>> D""")) {
+                val source = """\begin{CD}A $separator $suffix\end{CD}"""
+                val result = LatexParser().parseWithDiagnostics(source)
+                val issue = result.diagnostics.single()
+                assertEquals(ParseDiagnostic.Category.INVALID_ARGUMENT, issue.category)
+                assertEquals(separator, source.substring(issue.range.start, issue.range.end))
+                val diagram = assertIs<CommutativeDiagram>(result.document.children.single())
+                assertEquals(if (suffix.isEmpty()) 1 else 3, diagram.rows.size)
+                if (suffix.isNotEmpty()) assertContains(AccessibilityVisitor().visit(diagram.rows.last().last()), "D")
+            }
+        }
+        val valid = LatexParser().parseWithDiagnostics("""\begin{CD}A @>>> {} \\ @VVV @. \\ B @. {}\end{CD}""")
+        assertTrue(valid.diagnostics.isEmpty(), valid.diagnostics.toString())
+    }
+
+    @Test
     fun parsesTheGridAndPreservesConnectorAndLabelRanges() {
         val source = """\begin{CD}
             A @){\frac{p}{q}})g) B @<h<i< C \\
@@ -60,7 +78,7 @@ class CommutativeDiagramTest {
         val broken = LatexParser().parseWithDiagnostics("""\begin{CD}A @>f>g \\ @VVV @AAA \\ C @>>> D\end{CD}+z""")
         assertEquals(1, broken.diagnostics.size)
         val diagram = assertIs<CommutativeDiagram>(broken.document.children.first())
-        assertEquals(3, diagram.rows.size)
+        assertEquals(listOf(3, 3, 3), diagram.rows.map { it.size })
         assertIs<LatexNode.Error>(diagram.rows[0][1])
         assertEquals(listOf(Kind.DOWN, Kind.UP, Kind.RIGHT), connectors(diagram).map { it.kind })
         assertContains(AccessibilityVisitor().visit(broken.document), "z")
