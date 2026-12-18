@@ -29,7 +29,10 @@ package com.hrm.latex.fonts.opentype
  * 不进行 Unicode normalization；保留未配对代理项，合法非 BMP 字符按单个码点处理。
  * provider 仅在 MATH_ITALIC 角色调用此函数，ROMAN / \mathrm 不参与转换。
  */
-fun mathAlphabet(text: String, bold: Boolean = false, italic: Boolean = true): String {
+fun mathAlphabet(text: String, bold: Boolean = false, italic: Boolean = true): String =
+    mapMathAlphabet(text, bold, italic) { true }
+
+internal inline fun mapMathAlphabet(text: String, bold: Boolean, italic: Boolean, hasGlyph: (Int) -> Boolean): String {
     if (!bold && !italic) return text
     val result = StringBuilder(text.length)
     var index = 0
@@ -37,7 +40,8 @@ fun mathAlphabet(text: String, bold: Boolean = false, italic: Boolean = true): S
         val first = text[index].code
         val paired = first in 0xd800..0xdbff && index + 1 < text.length && text[index + 1].code in 0xdc00..0xdfff
         val codePoint = if (paired) 0x10000 + ((first - 0xd800) shl 10) + text[index + 1].code - 0xdc00 else first
-        val mapped = mathCodePoint(codePoint, bold, italic)
+        val candidate = mathCodePoint(codePoint, bold, italic)
+        val mapped = if (candidate != codePoint && hasGlyph(candidate)) candidate else codePoint
         if (mapped <= 0xffff) result.append(mapped.toChar()) else {
             val supplementary = mapped - 0x10000
             result.append((0xd800 + (supplementary ushr 10)).toChar())

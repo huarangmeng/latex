@@ -28,10 +28,8 @@ import com.hrm.latex.renderer.utils.MathConstants
 
 /** 内置 KaTeX TTF 字体集的 TeX 排版度量。 */
 internal class TtfFontSetProvider(
-    private val fontFamilies: LatexFontFamilies
+    val fontFamilies: LatexFontFamilies
 ) : MathFontProvider {
-    internal val hasBundledTextMetrics: Boolean get() = fontFamilies.hasBundledTextMetrics
-
     override fun axisHeight(fontSizePx: Float) =
         fontSizePx * MathConstants.MATH_AXIS_HEIGHT_RATIO
 

@@ -134,7 +134,7 @@ class LatexMeasurerState internal constructor(
     ): LatexDimensions? {
         if (latex.isBlank()) return null
 
-        val cacheKey = cacheKey(latex, config, isDarkTheme)
+        val cacheKey = MeasureCacheKey(latex, config, isDarkTheme)
         if (dimensionsCache.containsKey(cacheKey)) {
             return dimensionsCache[cacheKey]
         }
@@ -180,7 +180,7 @@ class LatexMeasurerState internal constructor(
     ): InlineTextContent? {
         if (latex.isBlank()) return null
 
-        val cacheKey = cacheKey(latex, config, isDarkTheme)
+        val cacheKey = MeasureCacheKey(latex, config, isDarkTheme)
         if (inlineContentCache.containsKey(cacheKey)) {
             return inlineContentCache[cacheKey]
         }
@@ -278,14 +278,10 @@ class LatexMeasurerState internal constructor(
         }
     }
 
-    private fun cacheKey(latex: String, config: LatexConfig, isDarkTheme: Boolean): MeasureCacheKey =
-        MeasureCacheKey(latex, config, isDarkTheme, (config.fontFamilies ?: fontFamilies).hasBundledTextMetrics)
-
     private data class MeasureCacheKey(
         val latex: String,
         val config: LatexConfig,
-        val isDarkTheme: Boolean,
-        val hasBundledTextMetrics: Boolean
+        val isDarkTheme: Boolean
     )
 }
 
@@ -381,7 +377,7 @@ fun rememberLatexMeasurer(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    return remember(density, textMeasurer, fontFamilies, fontFamilies.hasBundledTextMetrics, config) {
+    return remember(density, textMeasurer, fontFamilies, config) {
         LatexMeasurerState(
             density = density,
             textMeasurer = textMeasurer,

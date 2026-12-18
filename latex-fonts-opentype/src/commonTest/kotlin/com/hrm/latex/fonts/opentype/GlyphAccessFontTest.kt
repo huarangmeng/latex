@@ -35,12 +35,12 @@ class GlyphAccessFontTest {
         val original = accessFixture()
         val snapshot = original.copyOf()
         val font = OpenTypeMathFont(original)
-        val input = font.copyFontBytes()
+        val input = font.withFontBytes { it.copyOf() }
         val access: ByteArray = createGlyphAccessFont(input)
         assertNotSame(input, access)
         assertContentEquals(snapshot, input)
         assertContentEquals(snapshot, original)
-        assertContentEquals(snapshot, font.copyFontBytes())
+        font.withFontBytes { assertContentEquals(snapshot, it) }
         assertEquals(1, font.glyphId('A'.code))
         assertEquals(0, font.glyphId(0xf0000))
 
@@ -56,7 +56,7 @@ class GlyphAccessFontTest {
         assertEquals(0, derived.glyphId(glyphAccessCodePoint(font.glyphCount)))
         access.fill(0)
         assertContentEquals(snapshot, original)
-        assertContentEquals(snapshot, font.copyFontBytes())
+        font.withFontBytes { assertContentEquals(snapshot, it) }
         assertEquals(1, font.glyphId('A'.code))
     }
 

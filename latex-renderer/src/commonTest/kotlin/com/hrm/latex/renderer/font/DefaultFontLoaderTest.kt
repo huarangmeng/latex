@@ -20,17 +20,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultFontLoaderTest {
     @Test
-    fun copied_font_families_do_not_inherit_bundled_text_metrics() {
+    fun system_fonts_do_not_claim_bundled_text_metrics() {
         val original = systemLatexFontFamilies()
-        assertFalse(TtfFontSetProvider(original).hasBundledTextMetrics)
-        original.hasBundledTextMetrics = true
-        assertTrue(TtfFontSetProvider(original).hasBundledTextMetrics)
         assertEquals(original, original.copy())
         assertEquals(original.hashCode(), original.copy().hashCode())
-        val custom = original.copy(main = FontFamily.Serif)
-        val provider = TtfFontSetProvider(custom)
-        assertFalse(provider.hasBundledTextMetrics)
-        assertTrue(provider.usesKaTeXSizeFonts)
+        val bytes = byteArrayOf(1, 2, 3)
+        val custom = original.copy(main = FontFamily.Serif, mainBytes = bytes)
+        assertFalse(custom.matchesTextMetrics(custom.main, bytes))
+        assertTrue(TtfFontSetProvider(custom).usesKaTeXSizeFonts)
     }
 
     @Test

@@ -87,6 +87,11 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.kotlinx.coroutines.get()}")
         }
+        val skiaMain = create("skiaMain") { dependsOn(commonMain.get()) }
+        jvmMain { dependsOn(skiaMain) }
+        appleMain { dependsOn(skiaMain) }
+        jsMain { dependsOn(skiaMain) }
+        wasmJsMain { dependsOn(skiaMain) }
         jvmMain.dependencies {
             implementation(libs.kotlinx.coroutinesSwing)
         }

@@ -42,6 +42,30 @@ import kotlin.test.assertTrue
 
 class OpenTypeMathFontTest {
     @Test
+    fun providerMapsOnlyCoveredScalarsAndPreservesUnpairedSurrogates() {
+        val font = OpenTypeMathFont(fixture())
+        val provider = font.provider(FontFamily.Serif, systemLatexFontFamilies())
+        val mixed = "A" + unicode(0x210e, 0x1d465) + "α\ud800"
+        assertEquals(mixed, provider.transformText("Ahxα\ud800", MathFontRole.MATH_ITALIC, null, null))
+        assertEquals("x", provider.transformText("x", MathFontRole.MATH_ITALIC, FontWeight.Bold, FontStyle.Normal))
+        val bmpOnly = OpenTypeMathFont(fixture(format4 = true)).provider(FontFamily.Serif, systemLatexFontFamilies())
+        assertEquals("A", bmpOnly.transformText("A", MathFontRole.MATH_ITALIC, null, null))
+    }
+
+    @Test
+    fun verticalVariantKeepsBaselineInsideShortInkBox() {
+        val source = object : OpenTypeGlyphSource {
+            override val font = OpenTypeMathFont(fixture())
+            override fun glyph(glyphId: Int, fontSizePx: Float) =
+                OpenTypeGlyph(20f, Rect(0f, -10f, 20f, 0f)) { _, _, _ -> }
+            override fun close() = Unit
+        }
+        val layout = requireNotNull(source.font.stretchVerticalGlyph(source, 0x1d465, 100f, 60f))
+        assertEquals(10f, layout.heightPx)
+        assertEquals(layout.heightPx, layout.baselineFromTopPx)
+    }
+
+    @Test
     fun readsUnitsCoverageAndVariantMetadataFromAnOwnedResource() {
         val bytes = fixture()
         val font = OpenTypeMathFont(bytes)
@@ -141,10 +165,15 @@ class OpenTypeMathFontTest {
         assertEquals(FontFamily.Serif, provider.fontFamilyFor(MathFontRole.DELIMITER))
         assertEquals(x, provider.transformText("x", MathFontRole.MATH_ITALIC, null, null))
         assertEquals("x", provider.transformText("x", MathFontRole.ROMAN, FontWeight.Bold, FontStyle.Italic))
-        assertEquals(unicode(0x1d431), provider.transformText("x", MathFontRole.MATH_ITALIC, FontWeight.Bold, FontStyle.Normal))
+        assertEquals(0, font.glyphId(0x1d431))
         val families = font.fontFamilies(FontFamily.Serif, fallback)
         assertEquals(FontFamily.Serif, families.main)
         assertSame(families.mainBytes, families.mathBytes)
+        assertSame(families.mainBytes, provider.fontBytes(MathFontRole.MATH_ITALIC))
+        assertSame(families.mainBytes, font.fontFamilies(FontFamily.Serif, fallback).mainBytes)
+        requireNotNull(families.mainBytes).fill(0)
+        assertEquals(6, font.glyphId(0x1d465))
+        assertEquals(40, font.italicCorrection(6))
         assertSame(fallback.size1Bytes, families.size1Bytes)
         assertEquals(fallback.size1, families.size1)
     }

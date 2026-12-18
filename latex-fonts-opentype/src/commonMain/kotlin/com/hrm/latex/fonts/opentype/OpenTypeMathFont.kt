@@ -83,7 +83,11 @@ class OpenTypeMathFont(bytes: ByteArray) {
     val constants: OpenTypeMathConstants get() = math.constants
     val mathMinorVersion: Int get() = math.minorVersion
 
-    internal fun copyFontBytes(): ByteArray = resource.copyOf()
+    // Compose 的公开接口要求 ByteArray，按需共享一份绘制副本，隔离私有解析数据。
+    private val renderingBytes by lazy { resource.copyOf() }
+
+    /** 仅供平台同步复制到原生字体，回调不得修改或保留数组。 */
+    internal fun <T> withFontBytes(read: (ByteArray) -> T): T = read(resource)
 
     /** 装配连接的最小重叠，单位为字体设计单位。 */
     val minConnectorOverlap: Int get() = math.minConnectorOverlap
@@ -132,7 +136,7 @@ class OpenTypeMathFont(bytes: ByteArray) {
 
     /** 仅替换 main/math 及其字节；AMS、花体、等宽、KaTeX Size 字体全部保留。 */
     fun fontFamilies(fontFamily: FontFamily, fallback: LatexFontFamilies): LatexFontFamilies {
-        val fontBytes = resource.copyOf()
+        val fontBytes = renderingBytes
         return fallback.copy(main = fontFamily, math = fontFamily, mainBytes = fontBytes, mathBytes = fontBytes)
     }
 
@@ -151,7 +155,6 @@ class OpenTypeMathFont(bytes: ByteArray) {
         require(glyphs == null || glyphs.font === this) { "Glyph source must belong to this font" }
         val delegate = katexMathFontProvider(fallback)
         val font = this
-        val fontBytes = resource.copyOf()
         fun scale(value: Int, size: Float): Float = value.toFloat() / unitsPerEm * size
         fun metric(constant: OpenTypeMathConstant, size: Float): Float = scale(constants[constant], size)
         fun usesMathFont(role: MathFontRole): Boolean = role == MathFontRole.ROMAN ||
@@ -161,11 +164,11 @@ class OpenTypeMathFont(bytes: ByteArray) {
         return object : MathFontProvider by delegate, MathRunProvider, MathDisplayOperatorProvider {
             override val usesKaTeXSizeFonts: Boolean get() = false
             override fun transformText(text: String, role: MathFontRole, fontWeight: FontWeight?, fontStyle: FontStyle?): String =
-                if (role == MathFontRole.MATH_ITALIC) mathAlphabet(
+                if (role == MathFontRole.MATH_ITALIC) mapMathAlphabet(
                     text,
                     bold = (fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.SemiBold.weight,
                     italic = fontStyle != FontStyle.Normal,
-                ) else text
+                ) { glyphId(it) != 0 } else text
 
             override fun prepareMathRun(
                 text: String, role: MathFontRole, fontSizePx: Float,
@@ -275,7 +278,7 @@ class OpenTypeMathFont(bytes: ByteArray) {
             override fun fontFamilyFor(role: MathFontRole): FontFamily =
                 if (usesMathFont(role)) fontFamily else delegate.fontFamilyFor(role)
             override fun fontBytes(role: MathFontRole): ByteArray? =
-                if (usesMathFont(role)) fontBytes else delegate.fontBytes(role)
+                if (usesMathFont(role)) renderingBytes else delegate.fontBytes(role)
         }
     }
 }

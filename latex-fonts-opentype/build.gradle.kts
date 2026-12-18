@@ -57,6 +57,7 @@ kotlin {
         }
         val skiaMain = create("skiaMain") {
             dependsOn(commonMain.get())
+            dependencies { implementation(libs.atomicfu) }
         }
         jvmMain { dependsOn(skiaMain) }
         appleMain { dependsOn(skiaMain) }

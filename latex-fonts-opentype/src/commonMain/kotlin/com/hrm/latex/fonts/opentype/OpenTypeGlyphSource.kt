@@ -34,7 +34,7 @@ import com.hrm.latex.renderer.font.PreparedMathRun
  * 按 glyph ID 提供可在通用 Canvas 上绘制、导出的字形；单 scalar 准备可委托平台 shaping。
  *
  * 返回的 [OpenTypeGlyph] 自身持有绘制数据，关闭源后仍可绘制，但不能准备新字形。
- * 源由所属组合使用，不应并发调用准备方法与 [close]。
+ * 内置 Android 和 Skia 实现将字形准备与 [close] 串行化。自定义源的并发约束由其实现声明。
  */
 interface OpenTypeGlyphSource : AutoCloseable {
     val font: OpenTypeMathFont

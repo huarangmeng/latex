@@ -427,12 +427,15 @@ internal class TextContentMeasurer : NodeMeasurer {
             }
         }
         // 外部字体的 Compose 回退保留实际行框，不把 raw-font 墨迹与公开 baseline 混用。
-        val rawFont = fontBytes?.takeUnless {
-            provider?.usesKaTeXSizeFonts == false || (provider is TtfFontSetProvider && !provider.hasBundledTextMetrics)
+        // 同值字体集可复用 provider，数学字节来自 provider，正文字节来自当前上下文。
+        val metrics = if (fontRole == MathFontRole.MATH_ITALIC && provider is TtfFontSetProvider) {
+            provider.fontFamilies
+        } else context.fontFamilies
+        val rawFont = fontBytes?.takeIf {
+            provider?.usesKaTeXSizeFonts != false && metrics?.matchesTextMetrics(context.fontFamily, it) == true
         }
         val keepLineBox = context.layoutHints.keepTextLineBox
         if (keepLineBox && rawFont != null && text.length == 1 && !context.inTextMode &&
-            context.fontFamilies?.hasBundledTextMetrics == true &&
             (context.fontWeight == null || context.fontWeight == FontWeight.Normal) &&
             (fontRole == MathFontRole.MATH_ITALIC || fontRole == MathFontRole.ROMAN)
         ) {

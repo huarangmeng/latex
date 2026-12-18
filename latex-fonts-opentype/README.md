@@ -33,7 +33,7 @@ fun openTypeConfig(
 
 解析与 provider 应由调用方缓存，不要在每次排版时重新读取或解析字体。`fontFamilies()` **只替换 main/math 及对应字节**，保留 AMS、花体、无衬线、等宽与 Size 系列；不是整套字体集替换。provider 的 ROMAN、MATH_ITALIC、LARGE_OPERATOR、DELIMITER 使用传入的 family，其他角色委托 fallback。默认不提供字形源时，仍只启用度量；不会用 Unicode 替身冒充 glyph ID。
 
-构造时复制输入资源。provider 与 `fontFamilies()` 各取得独立资源副本，其中 main/math 共用同一数组；每个 provider 的 `fontBytes()` 返回身份稳定的数组，供既有原生字体缓存使用。调用方必须将这些数组视为只读；修改它们不会修改私有解析数据，但会使绘制资源与度量不一致。
+构造时复制输入资源供解析使用。同一 `OpenTypeMathFont` 的 `fontFamilies()` 和 provider 的 `fontBytes()` 按需共享一份绘制副本，供原生字体缓存按数组身份复用资源。调用方应将返回的数组视为只读，写入会影响共享这份副本的所有绘制入口。平台字形源直接读取私有解析资源，Android 另建用于按 glyph ID 访问轮廓的字体。
 
 ## 数据 API
 
@@ -60,7 +60,7 @@ provider 把 axis、分数线/间隙/位移、脚本位移与 drop、根式间�
 - 常见希腊字母、final sigma、数学 theta/epsilon/phi 等变体以及 ∂、∇；普通 italic 还包含 dotless i/j。
 - 数字、标点、其他文字及已映射的数学字符保持不变，不做 normalization，安全保留其他非 BMP 字符和未配对代理项。
 
-provider **只在 `MATH_ITALIC` 角色**调用此函数：默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体；至少 SemiBold 的字重选择粗体字形。ROMAN / `\mathrm`、普通文本及其他 fallback 角色不会因此转换。渲染器仅清除已转换片段的合成样式，未转换的数字、标点保留原粗斜体；`\pmod` / `\pod` 的数学参数沿正常节点测量链处理，`mod` 本身仍为正体。这里只复用既有字体样式命令，不增加 parser AST。
+provider 只对 `MATH_ITALIC` 角色执行映射。默认或 Italic 样式使用数学斜体，显式 Normal 样式关闭斜体，至少 SemiBold 的字重选择粗体字形。每次转换前先检查当前字体的 cmap，只有目标 glyph ID 非零时才替换字符并清除合成样式。缺字、数字和标点保留原字符及粗斜体。ROMAN、`\mathrm` 和普通文本沿用原字符。`\pmod` 和 `\pod` 的数学参数沿正常节点测量链处理，`mod` 本身仍为正体。
 
 ## 可选字形源与数学 run
 
@@ -97,7 +97,7 @@ val config = remember(font, family, fallback, glyphs) {
 - 默认横向位置使用真实 advance，上标再加基底 italic correction；kern 允许为负，不钳制到零。左外伸统一平移并纳入布局边界，测量、PNG 与 SVG 复用相同准备结果。
 - 每个准备字形自身处理设计单位到像素的转换，允许上下标不同字号/字体。任一侧身份未知或为复杂盒时保留原位置和零 kern；`notdef` 不作为缺字形替身。
 - 普通 `\text` / 命名运算符、不支持的合成粗斜体、缺字/fallback、无路径仍沿用 Compose。多 glyph 或带定位偏移的 run 可以按完整路径绘制，但不提供单 glyph MathKern。不会为启用 MathKern 拆开复杂文本；不实现 `ssty`、`dtls`、`flac` 或自建 shaping 引擎。
-- Skia source 的准备结果缓存最多 128 项，持有自己的 path。缓存淘汰不影响已有布局重绘；已关闭 source 不能再准备新字形。
+- Skia 使用 `kotlinx.atomicfu.locks` 将字形准备、缓存访问和关闭操作串行化，Android 使用 `@Synchronized`。已准备的绘制闭包持有自己的路径。
 
 ## 可选横向字形绘制
 
@@ -112,7 +112,7 @@ val config = remember(font, family, fallback, glyphs) {
 
 ## 解析边界
 
-依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现，不使用其他数学引擎源码或新增第三方依赖。
+解析器依据 [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math)、[cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) 与 Coverage 标准独立实现。
 
 - 仅接收 standalone SFNT，签名为 TrueType 1.0 或 OTTO；不解压 TTC、WOFF、WOFF2。
 - MATH 按 `1.0` 已定义的公共结构读取：要求 major 为 1，保留 minor，不读取未知扩展字段。头部三个子表偏移为 Offset16；这不表示支持未来 minor 版本新增的能力。

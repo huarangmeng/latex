@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import com.hrm.latex.renderer.font.MathSingleGlyph
 import com.hrm.latex.renderer.font.PreparedMathRun
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
@@ -45,7 +47,7 @@ internal actual fun rememberPlatformOpenTypeGlyphSource(font: OpenTypeMathFont):
     remember(font) { createOpenTypeGlyphSource(font) }
 
 internal actual fun createOpenTypeGlyphSource(font: OpenTypeMathFont): OpenTypeGlyphSource? = try {
-    Data.makeFromBytes(font.copyFontBytes()).use { data ->
+    font.withFontBytes { Data.makeFromBytes(it) }.use { data ->
         FontMgr.default.makeFromData(data)?.let { SkiaOpenTypeGlyphSource(font, it) }
     }
 } catch (_: Exception) {
@@ -57,6 +59,8 @@ private class SkiaOpenTypeGlyphSource(
     override val font: OpenTypeMathFont,
     private val typeface: Typeface,
 ) : OpenTypeGlyphSource, OpenTypeMathRunSource {
+    // 缓存和原生字体共用一把锁，关闭时等待当前轮廓读取完成。
+    private val lock = SynchronizedObject()
     private val glyphs = LinkedHashMap<Pair<Int, Float>, OpenTypeGlyph>()
     private var closed = false
     private val mathRuns = LinkedHashMap<Pair<String, Float>, PreparedMathRun>()
@@ -67,7 +71,7 @@ private class SkiaOpenTypeGlyphSource(
         return prepareMathRun(text, fontSizePx)?.singleGlyph
     }
 
-    override fun prepareMathRun(text: String, fontSizePx: Float): PreparedMathRun? {
+    override fun prepareMathRun(text: String, fontSizePx: Float): PreparedMathRun? = synchronized(lock) {
         if (closed || !fontSizePx.isFinite() || fontSizePx <= 0f || !isSupportedMathRun(text)) return null
         val key = text to fontSizePx
         mathRuns[key]?.let { return it }
@@ -149,10 +153,10 @@ private class SkiaOpenTypeGlyphSource(
         } ?: return null
         if (mathRuns.size >= 128) mathRuns.remove(mathRuns.keys.first())
         mathRuns[key] = prepared
-        return prepared
+        prepared
     }
 
-    override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? {
+    override fun glyph(glyphId: Int, fontSizePx: Float): OpenTypeGlyph? = synchronized(lock) {
         require(glyphId in 0 until font.glyphCount) { "Glyph ID outside this font" }
         require(fontSizePx.isFinite() && fontSizePx > 0f) { "Expected a finite positive font size" }
         if (closed || glyphId == 0) return null
@@ -180,11 +184,11 @@ private class SkiaOpenTypeGlyphSource(
 
         if (glyphs.size >= 128) glyphs.remove(glyphs.keys.first())
         glyphs[key] = glyph
-        return glyph
+        glyph
     }
 
-    override fun close() {
-        if (closed) return
+    override fun close() = synchronized(lock) {
+        if (closed) return@synchronized
         closed = true
         glyphs.clear()
         mathRuns.clear()

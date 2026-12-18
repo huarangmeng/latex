@@ -94,8 +94,8 @@ private fun verticalGlyphLayout(
     }
     val width = right - left
     val height = bottom - top
-    val baseline = maxOf(0f, height / 2f + axisHeightPx)
-    if (!width.isFinite() || width <= 0f || !height.isFinite() || height <= 0f || !baseline.isFinite()) return null
+    if (!width.isFinite() || width <= 0f || !height.isFinite() || height <= 0f) return null
+    val baseline = (height / 2f + axisHeightPx).coerceIn(0f, height)
     return MathGlyphLayout(width, height, baseline, italicCorrectionPx) { color, x, y ->
         for ((index, glyph) in glyphs.withIndex()) {
             glyph.draw(this, color, x - left, y - top - offsets[index])

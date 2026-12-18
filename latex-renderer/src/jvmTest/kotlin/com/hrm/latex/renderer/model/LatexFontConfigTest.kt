@@ -6,11 +6,13 @@ import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.export.LatexExporterState
 import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.font.MathFontRole
 import com.hrm.latex.renderer.font.loadKatexFonts
+import com.hrm.latex.renderer.layout.measureNode
 import com.hrm.latex.renderer.measure.LatexMeasurerState
 import kotlinx.coroutines.runBlocking
 import kotlin.math.ceil
@@ -112,20 +114,44 @@ class LatexFontConfigTest {
     }
 
     @Test
-    fun changingBundledMetricsUsesTheSameDimensionsAsAFreshMeasurer() {
+    fun equivalentByteCopiesMeasureTheSameWithAnExistingProvider() {
+        val fonts = runBlocking { loadKatexFonts() }
+        val copied = fonts.copy(mathBytes = assertNotNull(fonts.mathBytes).copyOf())
+        assertEquals(fonts, copied)
+        val provider = MathFontProviderFactory.create(fonts)
+        fun dimensions(families: LatexFontFamilies): Pair<Float, Float> {
+            val context = LatexConfig(fontSize = 40.sp, fontFamilies = families).toContext(false, fonts, provider)
+            val layout = measureNode(LatexNode.Text("x"), context, textMeasurer, density)
+            return layout.height to layout.baseline
+        }
+        assertEquals(dimensions(fonts), dimensions(copied))
+    }
+
+    @Test
+    fun copyingBundledFontsKeepsDimensionsAndChangingTheMathFaceInvalidatesThem() {
         val bundled = runBlocking { loadKatexFonts() }
         val original = LatexConfig(fontSize = 40.sp, fontFamilies = bundled)
         val copied = original.copy(fontFamilies = bundled.copy())
         val shared = LatexMeasurerState(density, textMeasurer, bundled)
         val fresh = LatexMeasurerState(density, textMeasurer, bundled)
-        val expected = assertNotNull(fresh.measure("x", copied))
         val first = assertNotNull(shared.measure("x", original))
+        assertEquals(first, fresh.measure("x", copied))
+        assertEquals(first, shared.measure("x", copied))
+        val originalPlaceholder = assertNotNull(shared.inlineContent("x", original)).placeholder
+        assertEquals(originalPlaceholder, assertNotNull(fresh.inlineContent("x", copied)).placeholder)
+        assertEquals(first, fresh.measure("x", original.copy(fontFamilies = bundled.copy(main = FontFamily.Monospace))))
+        val differentBytes = original.copy(fontFamilies = bundled.copy(mathBytes = bundled.mainBytes))
+        val noMathBytes = original.copy(fontFamilies = bundled.copy(mathBytes = null))
+        assertEquals(assertNotNull(fresh.measure("x", noMathBytes)), fresh.measure("x", differentBytes))
+        val mono = bundled.copy(math = FontFamily.Monospace)
+        val replaced = original.copy(fontFamilies = mono)
+        val expected = assertNotNull(fresh.measure("x", replaced))
         assertNotEquals(first, expected)
-        assertEquals(expected, shared.measure("x", copied))
+        assertEquals(expected, shared.measure("x", replaced))
+        assertEquals(expected, fresh.measure("x", original.copy(fontFamilies = mono.copy(mathBytes = null))))
         assertEquals(first, shared.measure("x", original))
-        assertNotNull(shared.inlineContent("x", original))
-        val expectedPlaceholder = assertNotNull(fresh.inlineContent("x", copied)).placeholder
-        assertEquals(expectedPlaceholder, assertNotNull(shared.inlineContent("x", copied)).placeholder)
+        val expectedPlaceholder = assertNotNull(fresh.inlineContent("x", replaced)).placeholder
+        assertEquals(expectedPlaceholder, assertNotNull(shared.inlineContent("x", replaced)).placeholder)
     }
 
     @Test

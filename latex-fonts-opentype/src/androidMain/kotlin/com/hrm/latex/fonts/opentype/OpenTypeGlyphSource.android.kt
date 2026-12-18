@@ -50,8 +50,7 @@ internal actual fun createOpenTypeGlyphSource(font: OpenTypeMathFont): OpenTypeG
     createAndroidOpenTypeGlyphSource(font, null)
 
 internal fun createAndroidOpenTypeGlyphSource(font: OpenTypeMathFont, cacheDirectory: File?): OpenTypeGlyphSource? = try {
-    if (Build.VERSION.SDK_INT < 29 && cacheDirectory == null) null else {
-        val bytes = font.copyFontBytes()
+    if (Build.VERSION.SDK_INT < 29 && cacheDirectory == null) null else font.withFontBytes { bytes ->
         val glyphTypeface = loadTypeface(createGlyphAccessFont(bytes), cacheDirectory)
         val textTypeface = loadTypeface(bytes, cacheDirectory)
         AndroidOpenTypeGlyphSource(font, glyphTypeface, textTypeface)

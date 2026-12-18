@@ -30,7 +30,7 @@ internal fun glyphAccessCodePoint(gid: Int): Int {
 
 /**
  * Android/HarfBuzz 单 glyph Path 访问副本，不供普通 Unicode 排版；返回字节须视为只读。
- * 输入应来自已校验的 [OpenTypeMathFont.copyFontBytes]；不修改输入或重新编号 glyph。
+ * 输入来自已校验的 [OpenTypeMathFont]，原始字节和 glyph 编号保持不变。
  *
  * 独立按 SFNT 目录及校验和规则改写，复核有界目录、表范围及字形计数，不解析轮廓。
  * 全量替换 cmap，移除 OT 的 GSUB/GPOS/GDEF、AAT 的 morx/mort/kerx/trak、kern 和失效的 DSIG。

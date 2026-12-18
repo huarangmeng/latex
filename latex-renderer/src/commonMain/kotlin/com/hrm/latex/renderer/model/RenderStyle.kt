@@ -445,12 +445,8 @@ internal fun LatexConfig.toContext(
     val resolvedErrorColor = if (isDark) Color(0xFFFF6666) else Color(0xFFCC0000)
 
     val resolvedFontFamilies = this.fontFamilies ?: fontFamilies
-    // 等值字体集不一定同享内置度量；显式覆盖不能复用标记不同的 fallback provider。
     val resolvedProvider = mathFontProvider
-        ?: provider?.takeIf {
-            resolvedFontFamilies == fontFamilies &&
-                resolvedFontFamilies.hasBundledTextMetrics == fontFamilies.hasBundledTextMetrics
-        }
+        ?: provider?.takeIf { resolvedFontFamilies == fontFamilies }
         ?: MathFontProviderFactory.create(resolvedFontFamilies)
 
     return RenderContext(

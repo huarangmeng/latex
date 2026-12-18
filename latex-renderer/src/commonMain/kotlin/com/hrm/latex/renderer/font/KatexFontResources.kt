@@ -4,6 +4,7 @@ package com.hrm.latex.renderer.font
 
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -84,8 +85,14 @@ internal suspend fun loadKatexFonts(
         size2Bytes = bytes.getValue("katex_size2_regular"),
         size3Bytes = bytes.getValue("katex_size3_regular"),
         size4Bytes = bytes.getValue("katex_size4_regular"),
-    ).also { it.hasBundledTextMetrics = true }
+    )
 }
+
+// 每组的首个字体对应加载器提供的度量字节。替换字体或字节后重新核对配对关系。
+internal fun FontFamily.matchesKatexResource(bytes: ByteArray): Boolean =
+    this is FontListFontFamily && first().matchesKatexResource(bytes)
+
+internal expect fun Font.matchesKatexResource(bytes: ByteArray): Boolean
 
 internal expect fun fontFromBytes(
     identity: String,

@@ -2,6 +2,7 @@ package com.hrm.latex.renderer.model
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontFamily
+import com.hrm.latex.renderer.font.matchesKatexResource
 import com.hrm.latex.renderer.font.rememberDefaultLatexFonts
 
 /**
@@ -59,8 +60,15 @@ data class LatexFontFamilies(
     val size4Bytes: ByteArray? = null,
 
     ) {
-    // 仅内置加载器确认字体与精裁度量配套；copy 后的外部字体配置重新按未知来源处理。
-    internal var hasBundledTextMetrics: Boolean = false
+    // 只在创建字体集时核对字节，排版时按实际使用的字体查找，避免重复扫描整个文件。
+    private val mainMetrics = mainBytes?.takeIf { main.matchesKatexResource(it) }
+    private val mathMetrics = mathBytes?.takeIf { math.matchesKatexResource(it) }
+    private val amsMetrics = amsBytes?.takeIf { ams.matchesKatexResource(it) }
+    private val size1Metrics = size1Bytes?.takeIf { size1.matchesKatexResource(it) }
+
+    internal fun matchesTextMetrics(family: FontFamily?, bytes: ByteArray): Boolean =
+        (bytes === mainMetrics && family == main) || (bytes === mathMetrics && family == math) ||
+            (bytes === amsMetrics && family == ams) || (bytes === size1Metrics && family == size1)
 
     /** 根据字体类别获取对应的 FontFamily */
     fun getFont(category: String): FontFamily? = when (category) {
