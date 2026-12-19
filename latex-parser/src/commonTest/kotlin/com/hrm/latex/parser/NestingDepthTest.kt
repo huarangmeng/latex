@@ -138,6 +138,40 @@ class NestingDepthTest {
         }
     }
 
+    /**
+     * Rejecting a formula recurses at most two levels deeper than accepting the deepest one of the
+     * same structure: the level holding the node that passes the limit, and the one that finds it.
+     * The parser stops on the way down instead of after building the tree.
+     */
+    @Test
+    fun should_reject_deep_nesting_before_recursing_past_the_deepest_accepted_formula() {
+        val deepestAccepted = listOf(
+            Triple("{", "}", 126),
+            Triple("\\frac{1}{", "}", 63),
+            Triple("\\sqrt{", "}", 63),
+            Triple("x^{", "}", 63),
+            Triple("\\sqrt ", "", 126),
+            Triple("\\begin{matrix}", "\\end{matrix}", 63),
+        )
+        for ((open, close, depth) in deepestAccepted) {
+            val accepted = parsedSession(wrap(open, close, depth))
+            val shallower = parsedSession(wrap(open, close, depth - 1))
+            val rejected = parsedSession(wrap(open, close, 10_000))
+            assertTrue(accepted.second.children.single() !is LatexNode.Error, "$open accepted $depth deep")
+            assertIs<LatexNode.Error>(rejected.second.children.single(), "$open rejected 10,000 deep")
+            val oneLevel = accepted.first.deepestLevel - shallower.first.deepestLevel
+            assertTrue(
+                rejected.first.deepestLevel <= accepted.first.deepestLevel + 2 * oneLevel,
+                "$open: rejecting reached ${rejected.first.deepestLevel}, accepting $depth deep ${accepted.first.deepestLevel}",
+            )
+        }
+    }
+
+    private fun parsedSession(input: String): Pair<ParseSession, LatexNode.Document> {
+        val session = ParseSession(LatexTokenizer(input).tokenize(), input.length, input)
+        return session to session.parse()
+    }
+
     /** The parse skips the exact depth walk while [ParseSession.deepestLevel] says the tree is shallow. */
     @Test
     fun should_bound_the_tree_depth_while_parsing() {

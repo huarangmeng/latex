@@ -127,8 +127,9 @@ internal class ParseSession(
         /**
          * Deepest tree a parse returns, so renderers and visitors that recurse over it fit a
          * 512 KiB thread stack, the iOS secondary-thread default (measured on the JVM). Plain groups
-         * nest 126 deep; `\frac`, `\sqrt`, braced scripts and environments 63, fewer when every
-         * level also has scripts.
+         * nest 126 deep; `\frac`, `\sqrt`, other commands with a braced argument, braced scripts and
+         * environments 63, fewer when every level also has scripts. The parser stops once the levels enclosing its position reach this
+         * limit ([pushScope], [parseArgument]), so it never recurses past the trees it accepts.
          */
         internal const val MAX_TREE_DEPTH = 128
 
@@ -202,7 +203,10 @@ internal class ParseSession(
     private var colorChanges: MutableMap<Int, MutableMap<String, String?>>? = null
     private var lengthChanges: MutableMap<Int, MutableMap<String, String?>>? = null
 
-    override fun pushScope() { scopeDepth++ }
+    override fun pushScope() {
+        requireRoomForLevel()
+        scopeDepth++
+    }
     override fun popScope() {
         commandValues?.let { restore(it, commandChanges) }
         environmentValues?.let { restore(it, environmentChanges) }
@@ -322,6 +326,21 @@ internal class ParseSession(
 
     /** Tree levels above the current parse position; at least [LEVELS_PER_FRAME] per parse frame. */
     private var levels = 0
+
+    /** Commands and scripts above the current parse position, each holding the argument it is in. */
+    private var argumentLevels = 0
+
+    /**
+     * Each scope (a group, an environment or one of its cells) and each command or script holding
+     * an argument puts a tree level above everything parsed inside it. A level that would reach
+     * [MAX_TREE_DEPTH] rejects the formula now, before the parser recurses any deeper, rather than
+     * once the tree is built. A command that unwraps or discards its braced argument builds fewer
+     * levels than it is charged, but recurses as deep as one that keeps it, so it is held to the
+     * same depth.
+     */
+    private fun requireRoomForLevel() {
+        if (scopeDepth + argumentLevels + 1 >= MAX_TREE_DEPTH) throw NestingTooDeep()
+    }
 
     /**
      * An upper bound on the depth of the tree built so far, less [UNCOUNTED_LEVELS]. Typical
@@ -798,14 +817,20 @@ internal class ParseSession(
         tokenStream.skipWhitespace()
         val token = tokenStream.peekRequiredToken() ?: return null
         if (token.isScopeCloser()) return null
-        return when (token) {
-            is LatexToken.LeftBrace -> parseGroup()
-            is LatexToken.Text -> {
-                // A literal (`\verb`) token is one atom, never split into characters.
-                if (token.literal) return parseFactor()
-                mathText(tokenStream.consumeTextAtom() ?: return null)
+        requireRoomForLevel()
+        argumentLevels++
+        try {
+            return when (token) {
+                is LatexToken.LeftBrace -> parseGroup()
+                is LatexToken.Text -> {
+                    // A literal (`\verb`) token is one atom, never split into characters.
+                    if (token.literal) return parseFactor()
+                    mathText(tokenStream.consumeTextAtom() ?: return null)
+                }
+                else -> parseFactor()
             }
-            else -> parseFactor()
+        } finally {
+            argumentLevels--
         }
     }
 
