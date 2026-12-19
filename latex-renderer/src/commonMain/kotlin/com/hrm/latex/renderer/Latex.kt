@@ -49,6 +49,7 @@ import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.layout.LayoutCache
 import com.hrm.latex.renderer.layout.LayoutMap
+import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LineBreakingConfig
@@ -245,7 +246,7 @@ private fun LatexDocument(
     ) {
         layoutMap?.clear()
         try {
-            LatexRenderer.measure(children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
+            measureForLayout(latex, children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Throwable) {

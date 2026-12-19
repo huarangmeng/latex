@@ -44,6 +44,7 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
+import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -241,8 +242,8 @@ class LatexMeasurerState internal constructor(
             null
         } else {
             val context = config.toContext(isDarkTheme, fontFamilies)
-            val renderResult = LatexRenderer.measure(
-                document.children, context, textMeasurer, density, highlightRanges
+            val renderResult = measureForLayout(
+                latex, document.children, context, textMeasurer, density, highlightRanges
             )
             if (renderResult.layout.width <= 0f || renderResult.layout.height <= 0f) {
                 null
