@@ -149,6 +149,16 @@ internal class ParseSession(
         /** Levels [deepestLevel] leaves out, such as the document root. */
         internal const val UNCOUNTED_LEVELS = 8
 
+        /**
+         * The whole input as one error holding [source] as text, which renderers draw in the error
+         * colour, as KaTeX shows a formula it cannot render with `throwOnError: false`.
+         */
+        internal fun errorDocument(message: String, source: String?, inputLength: Int): LatexNode.Document {
+            val range = SourceRange(0, inputLength)
+            val recovered = source?.let { listOf(LatexNode.TextMode(it, sourceRange = range)) } ?: emptyList()
+            return LatexNode.Document(listOf(LatexNode.Error(message, recovered, range)), sourceRange = range)
+        }
+
         /** Whether any node lies [limit] or more levels below [root]; iterative, so safe at any depth. */
         internal fun treeDepthExceeds(root: LatexNode, limit: Int): Boolean {
             var nodes = arrayOfNulls<LatexNode>(64)
@@ -315,11 +325,9 @@ internal class ParseSession(
     private fun tooDeep(): LatexNode.Document {
         // 深度上限是确定的错误，当前输入作为一个整体展示错误结果。
         tokenStream.hasIncompleteStructure = false
-        val range = SourceRange(0, inputLength)
         val message = "Nesting deeper than $MAX_TREE_DEPTH levels"
-        diagnostics.add(ParseDiagnostic(range, message, ParseDiagnostic.Severity.ERROR))
-        val recovered = source?.let { listOf(LatexNode.TextMode(it, sourceRange = range)) } ?: emptyList()
-        return LatexNode.Document(listOf(LatexNode.Error(message, recovered, range)), sourceRange = range)
+        diagnostics.add(ParseDiagnostic(SourceRange(0, inputLength), message, ParseDiagnostic.Severity.ERROR))
+        return errorDocument(message, source, inputLength)
     }
 
     private class NestingTooDeep : RuntimeException()

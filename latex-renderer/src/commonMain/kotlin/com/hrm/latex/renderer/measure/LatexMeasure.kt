@@ -50,6 +50,7 @@ import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.resolveFontFamilies
 import com.hrm.latex.renderer.model.resolveThemeColors
 import com.hrm.latex.renderer.model.toContext
+import kotlinx.coroutines.CancellationException
 
 private const val TAG = "LatexMeasurer"
 private const val MAX_CACHE_SIZE = 128
@@ -262,7 +263,10 @@ class LatexMeasurerState internal constructor(
                 )
             }
         }
-    } catch (e: Exception) {
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Throwable) {
+        // An Error such as a stack overflow fails the measurement too, instead of ending the host app.
         HLog.e(TAG, "测量失败", e)
         null
     }
@@ -272,7 +276,9 @@ class LatexMeasurerState internal constructor(
             parser.clear()
             parser.append(latex)
             parser.getCurrentDocument()
-        } catch (e: Exception) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Throwable) {
             HLog.e(TAG, "解析失败", e)
             LatexNode.Document(emptyList())
         }
