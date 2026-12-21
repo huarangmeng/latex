@@ -154,6 +154,7 @@ fun LatexEditor(
         ) {
             LatexEditorCanvas(
                 children = editorState.document.children,
+                source = editorState.text,
                 config = config,
                 isDarkTheme = isDarkTheme,
                 layoutMap = editorState.layoutMap,

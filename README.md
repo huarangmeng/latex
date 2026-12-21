@@ -233,7 +233,9 @@ TeX extensions include scoped groups (`{...}`, `\begingroup/\endgroup`, `\bgroup
 
 - Unrecognized commands rendered in error color instead of silent failure
 - Formulas nested too deep to render safely show their source in error color
-- Formulas too large to lay out show their source in error color, shortened if long
+- Formulas too large to lay out, over 100,000 characters, or over 20,000 nodes show their source in error color, shortened if long
+- Measure failures fall back to the source in error color when it can be measured
+- Inputs over 500,000 characters return an error document and an error diagnostic
 - `parseWithDiagnostics()` provides structured diagnostics (8 categories, filter by severity)
 </details>
 

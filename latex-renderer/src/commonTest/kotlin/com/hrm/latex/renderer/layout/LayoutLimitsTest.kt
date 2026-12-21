@@ -1,11 +1,19 @@
 package com.hrm.latex.renderer.layout
 
+import com.hrm.latex.parser.model.LatexNode
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Compose [androidx.compose.ui.unit.Constraints] can only hold some combinations of width and height. */
 class LayoutLimitsTest {
+
+    @Test
+    fun should_reject_sources_or_trees_over_the_layout_budget() {
+        assertFalse(exceedsLayoutBudget(100, listOf(LatexNode.Text("x"))))
+        assertTrue(exceedsLayoutBudget(100_001, listOf(LatexNode.Text("x"))))
+        assertTrue(exceedsLayoutBudget(10, List(20_001) { LatexNode.Text("x") }))
+    }
 
     @Test
     fun should_accept_sizes_compose_constraints_can_hold() {

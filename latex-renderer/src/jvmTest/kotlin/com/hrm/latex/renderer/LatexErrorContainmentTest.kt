@@ -23,8 +23,7 @@ import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** A stack overflow thrown while a formula is measured never leaves the renderer; fatal errors propagate. */
@@ -63,7 +62,7 @@ class LatexErrorContainmentTest {
         LatexConfig(fontFamilies = fonts, theme = LatexTheme.light(), mathFontProvider = provider)
 
     @Test
-    fun measurerReportsNoFormulaWhenMeasuringThrowsAnError() {
+    fun measurerFallsBackToTheSourceWhenMeasuringThrowsAnError() {
         val provider = OverflowingProvider(MathFontProviderFactory.create(fonts))
         val config = overflowingConfig(provider)
         val measurer = LatexMeasurerState(
@@ -73,8 +72,9 @@ class LatexErrorContainmentTest {
             defaultConfig = config
         )
 
-        assertNull(measurer.measure(formula, config))
-        assertNull(measurer.inlineContent(formula, config))
+        val dimensions = assertNotNull(measurer.measure(formula, config))
+        assertTrue(dimensions.widthPx > 0f && dimensions.heightPx > 0f)
+        assertNotNull(measurer.inlineContent(formula, config))
         assertTrue(provider.calls > 0, "the formula should have been measured")
     }
 
@@ -92,7 +92,7 @@ class LatexErrorContainmentTest {
     }
 
     @Test
-    fun latexDrawsAnEmptyFormulaWhenMeasuringThrowsAnError() {
+    fun latexShowsTheSourceWhenMeasuringThrowsAnError() {
         val provider = OverflowingProvider(MathFontProviderFactory.create(fonts))
         val config = overflowingConfig(provider)
         // An error that leaves composition ends the scene's recomposer here, as it ends an Android app.
@@ -111,9 +111,14 @@ class LatexErrorContainmentTest {
                 scene.render(++frame * FRAME_NANOS)
             }
             val pixels = scene.render(++frame * FRAME_NANOS).toComposeImageBitmap().toPixelMap()
-            val inked = (0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels[x, y].alpha > 0f } }
+            val errorInk = (0 until pixels.height).sumOf { y ->
+                (0 until pixels.width).count { x ->
+                    val color = pixels[x, y]
+                    color.alpha > 0.5f && color.red > 0.59f && color.green < 0.45f && color.blue < 0.45f
+                }
+            }
             assertEquals(emptyList(), escaped.toList())
-            assertFalse(inked, "a formula that cannot be measured draws nothing")
+            assertTrue(errorInk > 20, "a formula that cannot be measured shows its source in the error color")
         }
     }
 

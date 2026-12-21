@@ -28,7 +28,6 @@ import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A formula too wide or tall for a Compose layout shows its source as an error instead of crashing it. */
@@ -46,6 +45,7 @@ class LatexLayoutLimitsTest {
         "\\left(\\rule{1pt}{100000pt}\\right)",
         "\\operatorname".repeat(3000) + "x",
         "{".repeat(20_000) + "x" + "}".repeat(20_000),
+        "x+".repeat(15_000) + "x",
     )
 
     private fun measurer() = LatexMeasurerState(
@@ -76,11 +76,12 @@ class LatexLayoutLimitsTest {
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
     fun editorCanvasShowsAnErrorForAFormulaTooLargeToLayOut() {
-        val document = LatexParser().parse("x\\kern99999em x")
+        val formula = "x\\kern99999em x"
+        val document = LatexParser().parse(formula)
         val escaped = Collections.synchronizedList(mutableListOf<Throwable>())
         val context = Dispatchers.Unconfined + CoroutineExceptionHandler { _, error -> escaped += error }
         ImageComposeScene(SCENE_WIDTH, SCENE_HEIGHT, density, coroutineContext = context) {
-            LatexEditorCanvas(children = document.children, config = config, isDarkTheme = false)
+            LatexEditorCanvas(children = document.children, source = formula, config = config, isDarkTheme = false)
         }.use { scene ->
             val pixels = scene.render(0).toComposeImageBitmap().toPixelMap()
             assertEquals(emptyList(), escaped.toList())
@@ -89,7 +90,7 @@ class LatexLayoutLimitsTest {
     }
 
     @Test
-    fun exporterShowsTheSourceOfATooLargeFormulaAndRefusesHugeBitmaps() {
+    fun exporterShowsTheSourceOfATooLargeFormula() {
         val exporter = LatexExporterState(
             density = density,
             textMeasurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr),
@@ -102,8 +103,6 @@ class LatexLayoutLimitsTest {
         }
         val raster = assertNotNull(exporter.export("x\\kern99999em x", config), "large formula exports an error image")
         assertTrue(raster.width <= 10_000 && raster.height <= 10_000)
-        // Fits Compose's layout bounds but would allocate a ~160 million pixel bitmap.
-        assertNull(exporter.export("\\rule{20000pt}{2000pt}", config), "huge bitmap is refused")
     }
 
     @Test

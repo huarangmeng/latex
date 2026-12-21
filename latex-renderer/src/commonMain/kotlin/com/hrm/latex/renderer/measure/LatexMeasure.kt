@@ -41,9 +41,9 @@ import androidx.compose.ui.unit.Density
 import com.hrm.latex.base.log.HLog
 import com.hrm.latex.parser.IncrementalLatexParser
 import com.hrm.latex.parser.model.LatexNode
-import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
+import com.hrm.latex.renderer.layout.describeAccessibilitySafely
 import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.layout.isStackOverflow
 import com.hrm.latex.renderer.model.HighlightRange
@@ -353,7 +353,7 @@ internal fun MeasuredLatex.toInlineTextContent(
         if (isDark == measuredInDarkTheme) this else remeasure(isDark) ?: this
     }
     val description = remember(measured) {
-        if (measured.accessibilityEnabled) AccessibilityVisitor.describe(measured.document) else null
+        if (measured.accessibilityEnabled) describeAccessibilitySafely(measured.document) else null
     }
     val canvasDensity = LocalDensity.current
     val sizeModifier = with(canvasDensity) {

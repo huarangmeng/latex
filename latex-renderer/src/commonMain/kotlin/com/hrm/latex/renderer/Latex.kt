@@ -44,11 +44,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.hrm.latex.base.log.HLog
 import com.hrm.latex.parser.IncrementalLatexParser
 import com.hrm.latex.parser.model.LatexNode
-import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.layout.LayoutCache
 import com.hrm.latex.renderer.layout.LayoutMap
+import com.hrm.latex.renderer.layout.describeAccessibilitySafely
 import com.hrm.latex.renderer.layout.isStackOverflow
 import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
@@ -151,7 +151,7 @@ fun Latex(
     // 无障碍描述：当启用时，使用 AccessibilityVisitor 生成屏幕阅读器文本
     val accessibilityDescription = if (config.accessibilityEnabled) {
         remember(document) {
-            AccessibilityVisitor.describe(document)
+            describeAccessibilitySafely(document)
         }
     } else null
 

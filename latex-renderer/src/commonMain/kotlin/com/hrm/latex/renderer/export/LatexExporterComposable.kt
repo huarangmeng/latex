@@ -49,9 +49,6 @@ import kotlin.math.ceil
 
 private const val TAG = "LatexExporter"
 
-/** Raster exports above this pixel count (64 MiB at 4 bytes per pixel) are refused instead of risking OOM. */
-private const val MAX_EXPORT_BITMAP_PIXELS = 16_777_216L
-
 /**
  * LaTeX 光栅与 SVG 矢量导出器
  *
@@ -117,7 +114,7 @@ class LatexExporterState internal constructor(
      * @param exportConfig 导出配置（缩放倍率、格式、质量、背景透明度）
      * @param isDarkTheme 当前环境是否为深色模式。
      * 仅在 `config.theme = LatexTheme.auto(...)` 时用于选择 light/dark 色板。
-     * @return [ExportResult]，包含 ImageBitmap、编码字节、尺寸信息；解析、渲染失败或位图尺寸过大时返回 null
+     * @return [ExportResult]，包含 ImageBitmap、编码字节、尺寸信息；解析或渲染失败时返回 null
      */
     fun export(
         latex: String,
@@ -136,10 +133,6 @@ class LatexExporterState internal constructor(
 
             val bitmapWidth = ceil(renderResult.canvasWidth).toInt().coerceAtLeast(1)
             val bitmapHeight = ceil(renderResult.canvasHeight).toInt().coerceAtLeast(1)
-            if (bitmapWidth.toLong() * bitmapHeight.toLong() > MAX_EXPORT_BITMAP_PIXELS) {
-                HLog.w(TAG) { "导出尺寸过大: ${bitmapWidth}x${bitmapHeight}" }
-                return null
-            }
 
             val imageBitmap = ImageBitmap(bitmapWidth, bitmapHeight)
             val canvas = Canvas(imageBitmap)

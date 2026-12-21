@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import com.hrm.latex.base.log.HLog
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.RenderContext
 import kotlinx.coroutines.CancellationException
@@ -40,12 +41,19 @@ private const val TOO_LARGE_MESSAGE = "Formula too large to lay out"
 /** Characters of the source an error shows at most; fewer if even those do not fit. */
 private const val MAX_SHOWN_SOURCE_LENGTH = 1_000
 
+/** Sources longer than this are shown as an error instead of being measured in full. */
+private const val MAX_LAYOUT_SOURCE_LENGTH = 100_000
+
+/** Trees with more nodes than this are shown as an error instead of being measured in full. */
+private const val MAX_LAYOUT_NODE_COUNT = 20_000
+
 /**
  * Measures [children] for a Compose canvas, as [LatexRenderer.measure] does. A canvas too large
  * for Compose to lay out shows [source] as an error instead, in the error color, as a formula
  * nested too deep does, shortened until it fits: a long source on one line is too wide in turn.
- * A formula that throws while measuring falls back to an empty document instead of reaching the
- * host app. Fatal errors other than stack overflow are not swallowed.
+ * Sources or trees above the layout budget take the same path before measuring; a formula that
+ * throws while measuring falls back to its source error, and to an empty document only if even
+ * that cannot be measured. Fatal errors other than stack overflow are not swallowed.
  */
 internal fun measureForLayout(
     source: String,
@@ -59,21 +67,39 @@ internal fun measureForLayout(
 ): LatexRenderResult = try {
     val parsedError = children.singleOrNull() is LatexNode.Error
     // An error document already holds the whole source; shorten it before laying out one line.
-    if (parsedError && source.length > MAX_SHOWN_SOURCE_LENGTH) {
-        measureErrorSource(source, context, textMeasurer, density, layoutMap, cache)
+    if ((parsedError && source.length > MAX_SHOWN_SOURCE_LENGTH) || exceedsLayoutBudget(source.length, children)) {
+        measureErrorSourceOrEmpty(source, context, textMeasurer, density, layoutMap, cache)
     } else {
         val result = LatexRenderer.measure(children, context, textMeasurer, density, highlightRanges, layoutMap, cache)
-        if (result.fitsComposeLayout()) result else measureErrorSource(source, context, textMeasurer, density, layoutMap, cache)
+        if (result.fitsComposeLayout()) {
+            result
+        } else {
+            measureErrorSourceOrEmpty(source, context, textMeasurer, density, layoutMap, cache)
+        }
     }
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: Exception) {
     HLog.e(TAG, "测量失败", error)
-    measureEmpty(context, textMeasurer, density, layoutMap, cache)
+    measureErrorSourceOrEmpty(source, context, textMeasurer, density, layoutMap, cache)
 } catch (error: Throwable) {
     if (!error.isStackOverflow()) throw error
     HLog.e(TAG, "测量失败", error)
-    measureEmpty(context, textMeasurer, density, layoutMap, cache)
+    measureErrorSourceOrEmpty(source, context, textMeasurer, density, layoutMap, cache)
+}
+
+/** Whether a source or tree is too large to measure in full before showing it as an error. */
+internal fun exceedsLayoutBudget(sourceLength: Int, children: List<LatexNode>): Boolean {
+    if (sourceLength > MAX_LAYOUT_SOURCE_LENGTH) return true
+    var count = 0
+    val pending = ArrayDeque<LatexNode>()
+    pending.addAll(children)
+    while (pending.isNotEmpty()) {
+        val node = pending.removeLast()
+        if (++count > MAX_LAYOUT_NODE_COUNT) return true
+        pending.addAll(node.children())
+    }
+    return false
 }
 
 /** Stack overflows unwind the stack and leave rendering usable; other fatal errors are rethrown. */
@@ -83,6 +109,40 @@ internal fun Throwable.isStackOverflow(): Boolean {
     val message = message ?: return false
     return message.contains("stack overflow", ignoreCase = true) ||
         message.contains("call stack size exceeded", ignoreCase = true)
+}
+
+/** Accessibility descriptions walk the whole tree, so a failure falls back to no description. */
+internal fun describeAccessibilitySafely(document: LatexNode.Document): String? = try {
+    AccessibilityVisitor.describe(document)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    HLog.e(TAG, "无障碍描述失败", error)
+    null
+} catch (error: Throwable) {
+    if (!error.isStackOverflow()) throw error
+    HLog.e(TAG, "无障碍描述失败", error)
+    null
+}
+
+private fun measureErrorSourceOrEmpty(
+    source: String,
+    context: RenderContext,
+    textMeasurer: TextMeasurer,
+    density: Density,
+    layoutMap: LayoutMap?,
+    cache: LayoutCache?
+): LatexRenderResult = try {
+    measureErrorSource(source, context, textMeasurer, density, layoutMap, cache)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    HLog.e(TAG, "测量失败", error)
+    measureEmpty(context, textMeasurer, density, layoutMap, cache)
+} catch (error: Throwable) {
+    if (!error.isStackOverflow()) throw error
+    HLog.e(TAG, "测量失败", error)
+    measureEmpty(context, textMeasurer, density, layoutMap, cache)
 }
 
 private fun measureErrorSource(

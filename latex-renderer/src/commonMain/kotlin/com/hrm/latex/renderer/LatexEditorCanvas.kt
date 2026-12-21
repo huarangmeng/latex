@@ -70,6 +70,9 @@ data class EditorRenderInfo(
  * - 通过 [onRenderInfoChanged] 回调通知渲染尺寸变化
  * - 通过 [overlay] 回调支持在渲染内容上叠加光标/选区等编辑器 UI
  *
+ * 公式超出布局上限或测量失败时降级显示，不传入源码时只显示错误提示文本；需要显示原文时
+ * 使用带 `source` 参数的重载。
+ *
  * @param children 解析后的 AST 节点列表（Document.children）
  * @param modifier 修饰符
  * @param config 渲染配置
@@ -83,6 +86,35 @@ data class EditorRenderInfo(
 @Composable
 fun LatexEditorCanvas(
     children: List<LatexNode>,
+    modifier: Modifier = Modifier,
+    config: LatexConfig = LatexConfig(),
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    layoutMap: LayoutMap? = null,
+    onRenderInfoChanged: ((EditorRenderInfo) -> Unit)? = null,
+    overlay: (DrawScope.() -> Unit)? = null
+) {
+    LatexEditorCanvas(
+        children = children,
+        source = "",
+        modifier = modifier,
+        config = config,
+        isDarkTheme = isDarkTheme,
+        layoutMap = layoutMap,
+        onRenderInfoChanged = onRenderInfoChanged,
+        overlay = overlay
+    )
+}
+
+/**
+ * LaTeX 编辑器专用渲染组件，并在公式过大无法布局或测量失败时显示 [source] 的源码。
+ *
+ * 保留原有无 `source` 版本以兼容已有调用方。其余参数含义同无 `source` 重载。
+ */
+@ExperimentalComposeUiApi
+@Composable
+fun LatexEditorCanvas(
+    children: List<LatexNode>,
+    source: String,
     modifier: Modifier = Modifier,
     config: LatexConfig = LatexConfig(),
     isDarkTheme: Boolean = isSystemInDarkTheme(),
@@ -108,10 +140,10 @@ fun LatexEditorCanvas(
     }
 
     // 测量，同时填充 layoutMap；超出 Compose 布局上限或测量报错时降级，避免宿主崩溃
-    val renderResult = remember(children, context, density, measurer, layoutCache, layoutMap) {
+    val renderResult = remember(children, source, context, density, measurer, layoutCache, layoutMap) {
         layoutMap?.clear()
         measureForLayout(
-            source = "",
+            source = source,
             children = children,
             context = context,
             textMeasurer = measurer,
