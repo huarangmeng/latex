@@ -49,6 +49,7 @@ import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.layout.LayoutCache
 import com.hrm.latex.renderer.layout.LayoutMap
+import com.hrm.latex.renderer.layout.isStackOverflow
 import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
@@ -131,10 +132,14 @@ fun Latex(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Throwable) {
-                // An Error such as a stack overflow fails the parse too, instead of ending the host app.
+            } catch (e: Exception) {
                 HLog.e(TAG, "增量解析失败", e)
                 // 解析失败时返回空文档
+                LatexNode.Document(emptyList())
+            } catch (e: Throwable) {
+                if (!e.isStackOverflow()) throw e
+                // A stack overflow fails the parse too, instead of ending the host app.
+                HLog.e(TAG, "增量解析失败", e)
                 LatexNode.Document(emptyList())
             }
         }
@@ -245,16 +250,7 @@ private fun LatexDocument(
         children, context, density, measurer, highlightRanges, layoutCache, layoutMap
     ) {
         layoutMap?.clear()
-        try {
-            measureForLayout(latex, children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Throwable) {
-            // A formula that cannot be measured shows as one that cannot be parsed: an empty document.
-            HLog.e(TAG, "测量失败", e)
-            layoutMap?.clear()
-            LatexRenderer.measure(emptyList(), context, measurer, density, highlightRanges, layoutMap, layoutCache)
-        }
+        measureForLayout(latex, children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
     }
 
     val widthDp = with(density) { renderResult.canvasWidth.toDp() }

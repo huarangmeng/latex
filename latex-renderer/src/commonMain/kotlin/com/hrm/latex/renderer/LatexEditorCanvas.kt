@@ -39,6 +39,7 @@ import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LayoutCache
 import com.hrm.latex.renderer.layout.LayoutMap
 import com.hrm.latex.renderer.layout.LatexRenderer
+import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.resolveFontFamilies
 import com.hrm.latex.renderer.model.resolveThemeColors
@@ -106,10 +107,18 @@ fun LatexEditorCanvas(
         if (config.enableLayoutCache) LayoutCache() else null
     }
 
-    // 测量，同时填充 layoutMap
+    // 测量，同时填充 layoutMap；超出 Compose 布局上限或测量报错时降级，避免宿主崩溃
     val renderResult = remember(children, context, density, measurer, layoutCache, layoutMap) {
         layoutMap?.clear()
-        LatexRenderer.measure(children, context, measurer, density, layoutMap = layoutMap, cache = layoutCache)
+        measureForLayout(
+            source = "",
+            children = children,
+            context = context,
+            textMeasurer = measurer,
+            density = density,
+            layoutMap = layoutMap,
+            cache = layoutCache
+        )
     }
 
     // 通知渲染信息变化

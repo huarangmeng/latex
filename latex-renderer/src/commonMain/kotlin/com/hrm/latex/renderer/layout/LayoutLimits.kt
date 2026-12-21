@@ -25,10 +25,14 @@ package com.hrm.latex.renderer.layout
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import com.hrm.latex.base.log.HLog
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.RenderContext
+import kotlinx.coroutines.CancellationException
 import kotlin.math.ceil
+
+private const val TAG = "LayoutLimits"
 
 /** What a formula too large for a Compose layout shows, as a formula nested too deep does. */
 private const val TOO_LARGE_MESSAGE = "Formula too large to lay out"
@@ -40,6 +44,8 @@ private const val MAX_SHOWN_SOURCE_LENGTH = 1_000
  * Measures [children] for a Compose canvas, as [LatexRenderer.measure] does. A canvas too large
  * for Compose to lay out shows [source] as an error instead, in the error color, as a formula
  * nested too deep does, shortened until it fits: a long source on one line is too wide in turn.
+ * A formula that throws while measuring falls back to an empty document instead of reaching the
+ * host app. Fatal errors other than stack overflow are not swallowed.
  */
 internal fun measureForLayout(
     source: String,
@@ -50,16 +56,63 @@ internal fun measureForLayout(
     highlightRanges: List<HighlightRange> = emptyList(),
     layoutMap: LayoutMap? = null,
     cache: LayoutCache? = null
+): LatexRenderResult = try {
+    val parsedError = children.singleOrNull() is LatexNode.Error
+    // An error document already holds the whole source; shorten it before laying out one line.
+    if (parsedError && source.length > MAX_SHOWN_SOURCE_LENGTH) {
+        measureErrorSource(source, context, textMeasurer, density, layoutMap, cache)
+    } else {
+        val result = LatexRenderer.measure(children, context, textMeasurer, density, highlightRanges, layoutMap, cache)
+        if (result.fitsComposeLayout()) result else measureErrorSource(source, context, textMeasurer, density, layoutMap, cache)
+    }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    HLog.e(TAG, "测量失败", error)
+    measureEmpty(context, textMeasurer, density, layoutMap, cache)
+} catch (error: Throwable) {
+    if (!error.isStackOverflow()) throw error
+    HLog.e(TAG, "测量失败", error)
+    measureEmpty(context, textMeasurer, density, layoutMap, cache)
+}
+
+/** Stack overflows unwind the stack and leave rendering usable; other fatal errors are rethrown. */
+internal fun Throwable.isStackOverflow(): Boolean {
+    val name = this::class.simpleName
+    if (name == "StackOverflowError" || name == "RangeError") return true
+    val message = message ?: return false
+    return message.contains("stack overflow", ignoreCase = true) ||
+        message.contains("call stack size exceeded", ignoreCase = true)
+}
+
+private fun measureErrorSource(
+    source: String,
+    context: RenderContext,
+    textMeasurer: TextMeasurer,
+    density: Density,
+    layoutMap: LayoutMap?,
+    cache: LayoutCache?
 ): LatexRenderResult {
-    val result = LatexRenderer.measure(children, context, textMeasurer, density, highlightRanges, layoutMap, cache)
-    if (result.fitsComposeLayout()) return result
-    var shown = minOf(source.length, MAX_SHOWN_SOURCE_LENGTH)
+    val text = source.ifEmpty { TOO_LARGE_MESSAGE }
+    var shown = minOf(text.length, MAX_SHOWN_SOURCE_LENGTH)
     while (shown > 0) {
         layoutMap?.clear()
-        val error = LatexRenderer.measure(listOf(sourceError(source, shown)), context, textMeasurer, density, emptyList(), layoutMap, cache)
+        val error = LatexRenderer.measure(
+            listOf(sourceError(text, shown)), context, textMeasurer, density, emptyList(), layoutMap, cache
+        )
         if (error.fitsComposeLayout()) return error
         shown /= 2
     }
+    return measureEmpty(context, textMeasurer, density, layoutMap, cache)
+}
+
+private fun measureEmpty(
+    context: RenderContext,
+    textMeasurer: TextMeasurer,
+    density: Density,
+    layoutMap: LayoutMap?,
+    cache: LayoutCache?
+): LatexRenderResult {
     layoutMap?.clear()
     return LatexRenderer.measure(emptyList(), context, textMeasurer, density, emptyList(), layoutMap, cache)
 }

@@ -3,6 +3,7 @@ package com.hrm.latex.renderer
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -14,6 +15,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.use
+import com.hrm.latex.parser.LatexParser
+import com.hrm.latex.renderer.export.LatexExporterState
 import com.hrm.latex.renderer.measure.LatexMeasurerState
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
@@ -25,6 +28,7 @@ import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A formula too wide or tall for a Compose layout shows its source as an error instead of crashing it. */
@@ -67,6 +71,39 @@ class LatexLayoutLimitsTest {
             val pixels = renderUntilInked(formula) { Latex(formula, config = config, isDarkTheme = false) }
             assertTrue(pixels.errorInk() > MIN_ERROR_INK, "${formula.take(40)}: expected the source in the error color")
         }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun editorCanvasShowsAnErrorForAFormulaTooLargeToLayOut() {
+        val document = LatexParser().parse("x\\kern99999em x")
+        val escaped = Collections.synchronizedList(mutableListOf<Throwable>())
+        val context = Dispatchers.Unconfined + CoroutineExceptionHandler { _, error -> escaped += error }
+        ImageComposeScene(SCENE_WIDTH, SCENE_HEIGHT, density, coroutineContext = context) {
+            LatexEditorCanvas(children = document.children, config = config, isDarkTheme = false)
+        }.use { scene ->
+            val pixels = scene.render(0).toComposeImageBitmap().toPixelMap()
+            assertEquals(emptyList(), escaped.toList())
+            assertTrue(pixels.errorInk() > MIN_ERROR_INK, "expected the editor fallback in the error color")
+        }
+    }
+
+    @Test
+    fun exporterShowsTheSourceOfATooLargeFormulaAndRefusesHugeBitmaps() {
+        val exporter = LatexExporterState(
+            density = density,
+            textMeasurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr),
+            fontFamilies = fonts,
+            defaultConfig = config
+        )
+        for (formula in listOf("x\\kern99999em x", "\\left(\\rule{1pt}{100000pt}\\right)")) {
+            val svg = assertNotNull(exporter.exportSvg(formula, config), formula.take(40))
+            assertTrue(svg.width <= 10_000 && svg.height <= 10_000, "fallback export fits: ${svg.width}x${svg.height}")
+        }
+        val raster = assertNotNull(exporter.export("x\\kern99999em x", config), "large formula exports an error image")
+        assertTrue(raster.width <= 10_000 && raster.height <= 10_000)
+        // Fits Compose's layout bounds but would allocate a ~160 million pixel bitmap.
+        assertNull(exporter.export("\\rule{20000pt}{2000pt}", config), "huge bitmap is refused")
     }
 
     @Test

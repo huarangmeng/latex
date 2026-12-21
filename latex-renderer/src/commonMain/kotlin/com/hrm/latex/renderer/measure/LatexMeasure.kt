@@ -45,6 +45,7 @@ import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.layout.measureForLayout
+import com.hrm.latex.renderer.layout.isStackOverflow
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
@@ -266,8 +267,12 @@ class LatexMeasurerState internal constructor(
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (e: Exception) {
+        HLog.e(TAG, "测量失败", e)
+        null
     } catch (e: Throwable) {
-        // An Error such as a stack overflow fails the measurement too, instead of ending the host app.
+        if (!e.isStackOverflow()) throw e
+        // A stack overflow fails the measurement too, instead of ending the host app.
         HLog.e(TAG, "测量失败", e)
         null
     }
@@ -279,7 +284,11 @@ class LatexMeasurerState internal constructor(
             parser.getCurrentDocument()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (e: Exception) {
+            HLog.e(TAG, "解析失败", e)
+            LatexNode.Document(emptyList())
         } catch (e: Throwable) {
+            if (!e.isStackOverflow()) throw e
             HLog.e(TAG, "解析失败", e)
             LatexNode.Document(emptyList())
         }

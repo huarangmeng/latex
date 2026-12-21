@@ -22,11 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** An Error thrown while a formula is measured, such as a stack overflow, never leaves the renderer. */
+/** A stack overflow thrown while a formula is measured never leaves the renderer; fatal errors propagate. */
 class LatexErrorContainmentTest {
     private val density = Density(2f)
     private val fonts = systemLatexFontFamilies()
@@ -48,7 +49,17 @@ class LatexErrorContainmentTest {
         }
     }
 
-    private fun overflowingConfig(provider: OverflowingProvider) =
+    /** Throws a fatal error that is not a stack overflow. */
+    private class FatalProvider(base: MathFontProvider) : MathFontProvider by base {
+        override fun transformText(
+            text: String,
+            role: MathFontRole,
+            fontWeight: FontWeight?,
+            fontStyle: FontStyle?
+        ): String = throw AssertionError("fatal")
+    }
+
+    private fun overflowingConfig(provider: MathFontProvider) =
         LatexConfig(fontFamilies = fonts, theme = LatexTheme.light(), mathFontProvider = provider)
 
     @Test
@@ -65,6 +76,19 @@ class LatexErrorContainmentTest {
         assertNull(measurer.measure(formula, config))
         assertNull(measurer.inlineContent(formula, config))
         assertTrue(provider.calls > 0, "the formula should have been measured")
+    }
+
+    @Test
+    fun measurerDoesNotSwallowFatalErrorsOtherThanStackOverflow() {
+        val config = overflowingConfig(FatalProvider(MathFontProviderFactory.create(fonts)))
+        val measurer = LatexMeasurerState(
+            density = density,
+            textMeasurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr),
+            fontFamilies = fonts,
+            defaultConfig = config
+        )
+
+        assertFailsWith<AssertionError> { measurer.measure(formula, config) }
     }
 
     @Test
