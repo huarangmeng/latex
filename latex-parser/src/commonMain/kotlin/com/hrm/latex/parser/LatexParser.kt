@@ -43,6 +43,24 @@ import com.hrm.latex.parser.tokenizer.LatexTokenizer
 private const val TEX_MATH_ITALIC_GREEK = "ΓΔΘΛΞΠΣΥΦΨΩαβγδεζηθικλμνξοπρστυφχψωϵϑϖϱςϕ"
 private const val TEX_MATH_SYMBOLS = "−·×∗÷⋄±∓⊕⊖⊗⊘⊙○∘•"
 
+/** What a formula the parser could not finish shows as, its source in the error colour. */
+internal const val UNFINISHED_PARSE_MESSAGE = "Formula could not be parsed"
+
+/** What an input above the parser's size limit shows as, its source in the error colour. */
+internal const val INPUT_TOO_LONG_MESSAGE = "Formula too long to parse"
+
+/** Largest source accepted by a parse; larger inputs show their source as an error. */
+internal const val MAX_INPUT_LENGTH = 500_000
+
+/** Stack overflows unwind the stack and leave parsing usable; other fatal errors are rethrown. */
+internal fun Throwable.isStackOverflow(): Boolean {
+    val name = this::class.simpleName
+    if (name == "StackOverflowError" || name == "RangeError") return true
+    val message = message ?: return false
+    return message.contains("stack overflow", ignoreCase = true) ||
+        message.contains("call stack size exceeded", ignoreCase = true)
+}
+
 /**
  * LaTeX 语法解析器
  *
@@ -61,9 +79,16 @@ class LatexParser {
      * 解析 LaTeX 字符串
      */
     fun parse(input: String): LatexNode.Document {
+        if (input.length > MAX_INPUT_LENGTH) return tooLongDocument(input)
         HLog.d(TAG) { "开始解析 LaTeX: $input" }
-        val tokens = LatexTokenizer(input).tokenize()
-        return ParseSession(tokens, input.length, input).parse()
+        return try {
+            val tokens = LatexTokenizer(input).tokenize()
+            ParseSession(tokens, input.length, input).parse()
+        } catch (error: Throwable) {
+            if (!error.isStackOverflow()) throw error
+            HLog.w(TAG) { "解析失败: $error" }
+            ParseSession.errorDocument(UNFINISHED_PARSE_MESSAGE, input, input.length)
+        }
     }
 
     /**
@@ -73,11 +98,24 @@ class LatexParser {
      * 支持诊断面板 API、错误过滤和分类查询。
      */
     fun parseWithDiagnostics(input: String): ParseResult {
+        if (input.length > MAX_INPUT_LENGTH) {
+            return errorResult(
+                input,
+                INPUT_TOO_LONG_MESSAGE,
+                "$INPUT_TOO_LONG_MESSAGE (${input.length} > $MAX_INPUT_LENGTH)"
+            )
+        }
         HLog.d(TAG) { "开始解析 LaTeX (带诊断): $input" }
-        val tokens = LatexTokenizer(input).tokenize()
-        val session = ParseSession(tokens, input.length, input)
-        val document = session.parse()
-        return ParseResult(document, session.diagnostics.toList())
+        return try {
+            val tokens = LatexTokenizer(input).tokenize()
+            val session = ParseSession(tokens, input.length, input)
+            val document = session.parse()
+            ParseResult(document, session.diagnostics.toList())
+        } catch (error: Throwable) {
+            if (!error.isStackOverflow()) throw error
+            HLog.w(TAG) { "解析失败: $error" }
+            errorResult(input, UNFINISHED_PARSE_MESSAGE)
+        }
     }
 
     /**
@@ -89,7 +127,27 @@ class LatexParser {
 
     internal fun parse(tokens: List<LatexToken>, inputLength: Int, source: String?): LatexNode.Document {
         HLog.d(TAG) { "从 token 列表解析, token 数: ${tokens.size}" }
-        return ParseSession(tokens, inputLength, source).parse()
+        return try {
+            ParseSession(tokens, inputLength, source).parse()
+        } catch (error: Throwable) {
+            if (!error.isStackOverflow()) throw error
+            HLog.w(TAG) { "解析失败: $error" }
+            ParseSession.errorDocument(UNFINISHED_PARSE_MESSAGE, source, inputLength)
+        }
+    }
+
+    private fun tooLongDocument(input: String): LatexNode.Document =
+        ParseSession.errorDocument(INPUT_TOO_LONG_MESSAGE, input, input.length)
+
+    private fun errorResult(
+        input: String,
+        documentMessage: String,
+        diagnosticMessage: String = documentMessage
+    ): ParseResult {
+        val range = SourceRange(0, input.length)
+        val document = ParseSession.errorDocument(documentMessage, input, input.length)
+        val diagnostic = ParseDiagnostic(range, diagnosticMessage, ParseDiagnostic.Severity.ERROR)
+        return ParseResult(document, listOf(diagnostic))
     }
 
     class ParseException(message: String) : Exception(message)

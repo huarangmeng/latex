@@ -132,6 +132,19 @@ class NestingDepthTest {
     }
 
     @Test
+    fun should_show_the_source_when_the_input_exceeds_the_size_limit() {
+        val input = "x".repeat(MAX_INPUT_LENGTH + 1)
+        val result = LatexParser().parseWithDiagnostics(input)
+        val error = assertIs<LatexNode.Error>(result.document.children.single())
+        assertEquals(
+            listOf(LatexNode.TextMode(input, sourceRange = SourceRange(0, input.length))),
+            error.recovered,
+        )
+        assertTrue(result.errors.any { it.message.startsWith(INPUT_TOO_LONG_MESSAGE) })
+        assertEquals(result.document, LatexParser().parse(input))
+    }
+
+    @Test
     fun should_accept_nesting_up_to_the_limit() {
         // The benchmark's deep input.
         assertTrue(LatexParser().parseWithDiagnostics(wrap("{", "}", 96)).errors.isEmpty())

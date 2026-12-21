@@ -23,11 +23,33 @@
 package com.hrm.latex.parser
 
 import com.hrm.latex.parser.model.LatexNode
+import com.hrm.latex.parser.model.SourceRange
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** Parsing at the recursion cap on a small thread stack, the case [NestingDepthTest] cannot set up in common code. */
 class NestingDepthStackTest {
+
+    @Test
+    fun parserReturnsAnErrorDocumentWhenAnAcceptedFormulaOverflowsTheStack() {
+        val input = "{".repeat(126) + "x" + "}".repeat(126)
+        // Load parser classes on the main stack before trimming the worker stack.
+        LatexParser().parse("x")
+        var result: Result<Pair<LatexNode.Document, ParseResult>>? = null
+        val parse = {
+            val document = LatexParser().parse(input)
+            document to LatexParser().parseWithDiagnostics(input)
+        }
+        val thread = Thread(null, { result = runCatching(parse) }, "small-stack", 128L * 1024)
+        thread.start()
+        thread.join()
+        val (document, diagnostics) = result!!.getOrThrow()
+        val error = assertIs<LatexNode.Error>(document.children.single())
+        assertEquals(listOf(LatexNode.TextMode(input, sourceRange = SourceRange(0, input.length))), error.recovered)
+        assertTrue(diagnostics.errors.any { it.message == UNFINISHED_PARSE_MESSAGE })
+    }
 
     @Test
     fun should_reject_nested_scripts_on_a_512_KiB_stack_whole_and_streamed() {

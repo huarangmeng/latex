@@ -29,9 +29,6 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.tokenizer.LatexToken
 import kotlin.coroutines.cancellation.CancellationException
 
-/** What a formula the parser could not finish shows as, its source in the error colour. */
-private const val UNFINISHED_PARSE_MESSAGE = "Formula could not be parsed"
-
 /**
  * 增量 LaTeX 解析器。
  *
@@ -118,6 +115,7 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
     )
 
     private fun parse(source: String, tokens: List<LatexToken>, preview: Boolean = false): ParsedDocument? {
+        if (source.length > MAX_INPUT_LENGTH) return errorParse(INPUT_TOO_LONG_MESSAGE, source)
         var unchanged = 0
         if (checkpoints.isNotEmpty()) {
             val limit = minOf(parsedTokens.size, tokens.size)
@@ -157,8 +155,10 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
      * The source of a formula the parser could not finish, as an error in the error colour, as a
      * formula nested too deep shows, instead of the last result or nothing.
      */
-    private fun unfinishedParse(source: String) = ParsedDocument(
-        ParseSession.errorDocument(UNFINISHED_PARSE_MESSAGE, source, source.length),
+    private fun unfinishedParse(source: String) = errorParse(UNFINISHED_PARSE_MESSAGE, source)
+
+    private fun errorParse(message: String, source: String) = ParsedDocument(
+        ParseSession.errorDocument(message, source, source.length),
         incomplete = false,
         completePrefixEnd = source.length,
         omittedPreviewCommand = false,
@@ -182,15 +182,6 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
             HLog.w("IncrementalLatexParser") { "解析失败: $error" }
             onError()
         }
-
-    /** Stack overflows unwind the stack and leave parsing usable; other fatal errors are rethrown. */
-    private fun Throwable.isStackOverflow(): Boolean {
-        val name = this::class.simpleName
-        if (name == "StackOverflowError" || name == "RangeError") return true
-        val message = message ?: return false
-        return message.contains("stack overflow", ignoreCase = true) ||
-            message.contains("call stack size exceeded", ignoreCase = true)
-    }
 
     private fun reusableSuffix(tokens: List<LatexToken>, unchanged: Int): List<ExpressionCheckpoint> {
         if (checkpoints.isEmpty() || parsedTokens.size != tokens.size || parsedTokens.last() != tokens.last()) {
