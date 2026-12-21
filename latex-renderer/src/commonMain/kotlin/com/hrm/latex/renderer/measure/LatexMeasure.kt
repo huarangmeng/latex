@@ -44,12 +44,14 @@ import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.visitor.AccessibilityVisitor
 import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
+import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.resolveFontFamilies
 import com.hrm.latex.renderer.model.resolveThemeColors
 import com.hrm.latex.renderer.model.toContext
+import kotlinx.coroutines.CancellationException
 
 private const val TAG = "LatexMeasurer"
 private const val MAX_CACHE_SIZE = 128
@@ -240,8 +242,8 @@ class LatexMeasurerState internal constructor(
             null
         } else {
             val context = config.toContext(isDarkTheme, fontFamilies)
-            val renderResult = LatexRenderer.measure(
-                document.children, context, textMeasurer, density, highlightRanges
+            val renderResult = measureForLayout(
+                latex, document.children, context, textMeasurer, density, highlightRanges
             )
             if (renderResult.layout.width <= 0f || renderResult.layout.height <= 0f) {
                 null
@@ -262,7 +264,10 @@ class LatexMeasurerState internal constructor(
                 )
             }
         }
-    } catch (e: Exception) {
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Throwable) {
+        // An Error such as a stack overflow fails the measurement too, instead of ending the host app.
         HLog.e(TAG, "测量失败", e)
         null
     }
@@ -272,7 +277,9 @@ class LatexMeasurerState internal constructor(
             parser.clear()
             parser.append(latex)
             parser.getCurrentDocument()
-        } catch (e: Exception) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Throwable) {
             HLog.e(TAG, "解析失败", e)
             LatexNode.Document(emptyList())
         }

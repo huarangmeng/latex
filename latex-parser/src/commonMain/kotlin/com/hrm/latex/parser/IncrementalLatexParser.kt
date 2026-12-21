@@ -27,6 +27,10 @@ import com.hrm.latex.parser.incremental.IncrementalTokenizer
 import com.hrm.latex.parser.incremental.TextEdit
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.tokenizer.LatexToken
+import kotlin.coroutines.cancellation.CancellationException
+
+/** What a formula the parser could not finish shows as, its source in the error colour. */
+private const val UNFINISHED_PARSE_MESSAGE = "Formula could not be parsed"
 
 /**
  * 增量 LaTeX 解析器。
@@ -128,7 +132,7 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
         }
 
         val suffix = reusableSuffix(tokens, unchanged)
-        return parseSafely {
+        return parseSafely(onError = { unfinishedParse(source) }) {
             val session = ParseSession(tokens, source.length, source, reused, suffix)
             val document = when {
                 !preview -> session.parse()
@@ -149,12 +153,32 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
         }
     }
 
-    private inline fun <T> parseSafely(parse: () -> T): T? =
+    /**
+     * The source of a formula the parser could not finish, as an error in the error colour, as a
+     * formula nested too deep shows, instead of the last result or nothing.
+     */
+    private fun unfinishedParse(source: String) = ParsedDocument(
+        ParseSession.errorDocument(UNFINISHED_PARSE_MESSAGE, source, source.length),
+        incomplete = false,
+        completePrefixEnd = source.length,
+        omittedPreviewCommand = false,
+    )
+
+    /**
+     * An exception fails the parse, so callers keep their last result. An Error, such as a stack
+     * overflow, means the formula cannot be parsed on this thread at all: [onError] gives the result.
+     */
+    private inline fun <T> parseSafely(onError: () -> T? = { null }, parse: () -> T): T? =
         try {
             parse()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
-            HLog.w("IncrementalLatexParser") { "解析失败: ${error.message}" }
+            HLog.w("IncrementalLatexParser") { "解析失败: $error" }
             null
+        } catch (error: Throwable) {
+            HLog.w("IncrementalLatexParser") { "解析失败: $error" }
+            onError()
         }
 
     private fun reusableSuffix(tokens: List<LatexToken>, unchanged: Int): List<ExpressionCheckpoint> {

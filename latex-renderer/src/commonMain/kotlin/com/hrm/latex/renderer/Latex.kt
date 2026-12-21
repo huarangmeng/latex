@@ -49,6 +49,7 @@ import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.layout.LayoutCache
 import com.hrm.latex.renderer.layout.LayoutMap
+import com.hrm.latex.renderer.layout.measureForLayout
 import com.hrm.latex.renderer.model.HighlightRange
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LineBreakingConfig
@@ -56,6 +57,7 @@ import com.hrm.latex.renderer.model.RenderContext
 import com.hrm.latex.renderer.model.resolveFontFamilies
 import com.hrm.latex.renderer.model.resolveThemeColors
 import com.hrm.latex.renderer.model.toContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -127,7 +129,10 @@ fun Latex(
                     parser.setInput(latex)
                     parser.getPreviewDocument()
                 }
-            } catch (e: Exception) {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Throwable) {
+                // An Error such as a stack overflow fails the parse too, instead of ending the host app.
                 HLog.e(TAG, "增量解析失败", e)
                 // 解析失败时返回空文档
                 LatexNode.Document(emptyList())
@@ -240,7 +245,16 @@ private fun LatexDocument(
         children, context, density, measurer, highlightRanges, layoutCache, layoutMap
     ) {
         layoutMap?.clear()
-        LatexRenderer.measure(children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
+        try {
+            measureForLayout(latex, children, context, measurer, density, highlightRanges, layoutMap, layoutCache)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Throwable) {
+            // A formula that cannot be measured shows as one that cannot be parsed: an empty document.
+            HLog.e(TAG, "测量失败", e)
+            layoutMap?.clear()
+            LatexRenderer.measure(emptyList(), context, measurer, density, highlightRanges, layoutMap, layoutCache)
+        }
     }
 
     val widthDp = with(density) { renderResult.canvasWidth.toDp() }
