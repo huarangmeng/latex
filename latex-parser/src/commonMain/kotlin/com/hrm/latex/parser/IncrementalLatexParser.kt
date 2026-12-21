@@ -165,8 +165,9 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
     )
 
     /**
-     * An exception fails the parse, so callers keep their last result. An Error, such as a stack
-     * overflow, means the formula cannot be parsed on this thread at all: [onError] gives the result.
+     * An exception fails the parse, so callers keep their last result. A stack overflow means the
+     * formula cannot be parsed on this thread at all: [onError] gives the result. Other fatal
+     * errors are not swallowed.
      */
     private inline fun <T> parseSafely(onError: () -> T? = { null }, parse: () -> T): T? =
         try {
@@ -177,9 +178,19 @@ class IncrementalLatexParser(private val previewMode: PreviewMode) {
             HLog.w("IncrementalLatexParser") { "解析失败: $error" }
             null
         } catch (error: Throwable) {
+            if (!error.isStackOverflow()) throw error
             HLog.w("IncrementalLatexParser") { "解析失败: $error" }
             onError()
         }
+
+    /** Stack overflows unwind the stack and leave parsing usable; other fatal errors are rethrown. */
+    private fun Throwable.isStackOverflow(): Boolean {
+        val name = this::class.simpleName
+        if (name == "StackOverflowError" || name == "RangeError") return true
+        val message = message ?: return false
+        return message.contains("stack overflow", ignoreCase = true) ||
+            message.contains("call stack size exceeded", ignoreCase = true)
+    }
 
     private fun reusableSuffix(tokens: List<LatexToken>, unchanged: Int): List<ExpressionCheckpoint> {
         if (checkpoints.isEmpty() || parsedTokens.size != tokens.size || parsedTokens.last() != tokens.last()) {

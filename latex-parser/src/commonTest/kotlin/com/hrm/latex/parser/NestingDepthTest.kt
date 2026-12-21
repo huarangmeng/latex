@@ -44,6 +44,10 @@ class NestingDepthTest {
         wrap("\\frac{", "}{y}", 10_000),
         wrap("x^{", "}", 10_000),
         wrap("\\left(", "\\right)", 10_000),
+        wrap("\\sqrt[", "]{x}", 10_000),
+        wrap("\\substack{", "}", 10_000),
+        wrap("\\begin{cases}", "\\end{cases}", 10_000),
+        wrap("\\begin{multline}", "\\end{multline}", 10_000),
         wrap("\\begin{matrix}", "\\end{matrix}", 10_000),
         wrap("\\sqrt", "", 10_000),
         "x" + "_1".repeat(10_000),
@@ -151,7 +155,14 @@ class NestingDepthTest {
             Triple("\\sqrt{", "}", 63),
             Triple("x^{", "}", 63),
             Triple("\\sqrt ", "", 126),
+            Triple("\\left(", "\\right)", 126),
+            Triple("\\sqrt[", "]{x}", 63),
+            Triple("\\substack{", "}", 126),
+            Triple("\\ce{", "}", 126),
             Triple("\\begin{matrix}", "\\end{matrix}", 63),
+            Triple("\\begin{cases}", "\\end{cases}", 63),
+            Triple("\\begin{multline}", "\\end{multline}", 63),
+            Triple("\\begin{equation}", "\\end{equation}", 126),
         )
         for ((open, close, depth) in deepestAccepted) {
             val accepted = parsedSession(wrap(open, close, depth))

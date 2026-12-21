@@ -22,6 +22,7 @@
 
 package com.hrm.latex.parser.component.handler
 
+import com.hrm.latex.parser.component.withTreeLevels
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.tokenizer.LatexToken
 
@@ -84,21 +85,24 @@ internal fun CommandRegistry.installReferenceHandlers() {
         val rows = mutableListOf<List<LatexNode>>()
         var currentRow = mutableListOf<LatexNode>()
 
-        while (!stream.isEOF()) {
-            val token = stream.peek()
-            when {
-                token is LatexToken.RightBrace -> {
-                    stream.advance()
-                    break
-                }
-                token is LatexToken.NewLine -> {
-                    stream.advance()
-                    rows.add(currentRow.toList())
-                    currentRow = mutableListOf()
-                }
-                else -> {
-                    val node = ctx.parseExpression()
-                    if (node != null) currentRow.add(node)
+        // \substack 的行内容直接挂在 Substack 节点下面。
+        ctx.withTreeLevels(1) {
+            while (!stream.isEOF()) {
+                val token = stream.peek()
+                when {
+                    token is LatexToken.RightBrace -> {
+                        stream.advance()
+                        break
+                    }
+                    token is LatexToken.NewLine -> {
+                        stream.advance()
+                        rows.add(currentRow.toList())
+                        currentRow = mutableListOf()
+                    }
+                    else -> {
+                        val node = ctx.parseExpression()
+                        if (node != null) currentRow.add(node)
+                    }
                 }
             }
         }

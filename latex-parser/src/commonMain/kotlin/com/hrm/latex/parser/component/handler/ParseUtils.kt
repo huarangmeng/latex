@@ -27,6 +27,7 @@ import com.hrm.latex.parser.ParseDiagnostic
 import com.hrm.latex.parser.component.LatexParserContext
 import com.hrm.latex.parser.component.LatexTokenStream
 import com.hrm.latex.parser.component.isScopeCloser
+import com.hrm.latex.parser.component.withTreeLevels
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.tokenizer.LatexToken
 
@@ -276,8 +277,11 @@ internal object ParseUtils {
     fun parseBracketedArgument(ctx: LatexParserContext, stream: LatexTokenStream): List<LatexNode>? {
         val opening = stream.openOptionalArgument() ?: return null
         val nodes = mutableListOf<LatexNode>()
-        while (!stream.isEOF() && stream.peek().let { it !is LatexToken.RightBracket && !it.isScopeCloser() }) {
-            ctx.parseExpression()?.let(nodes::add)
+        // 可选参数的内容挂在命令节点及其参数组下面，进入内容前先计入这两层。
+        ctx.withTreeLevels(2) {
+            while (!stream.isEOF() && stream.peek().let { it !is LatexToken.RightBracket && !it.isScopeCloser() }) {
+                ctx.parseExpression()?.let(nodes::add)
+            }
         }
         if (!stream.consumeClosing { it is LatexToken.RightBracket }) {
             ctx.diagnostics.add(ParseDiagnostic(

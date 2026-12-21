@@ -128,8 +128,10 @@ internal class ParseSession(
          * Deepest tree a parse returns, so renderers and visitors that recurse over it fit a
          * 512 KiB thread stack, the iOS secondary-thread default (measured on the JVM). Plain groups
          * nest 126 deep; `\frac`, `\sqrt`, other commands with a braced argument, braced scripts and
-         * environments 63, fewer when every level also has scripts. The parser stops once the levels enclosing its position reach this
-         * limit ([pushScope], [parseArgument]), so it never recurses past the trees it accepts.
+         * environments 63, fewer when every level also has scripts. Every scope, argument, optional
+         * bracketed argument, delimiter body and environment cell charges its tree levels before
+         * descending ([pushScope], [parseArgument], [enterTreeLevels]), so the parser stops before
+         * recursing past the trees it accepts.
          */
         internal const val MAX_TREE_DEPTH = 128
 
@@ -214,8 +216,17 @@ internal class ParseSession(
     private var lengthChanges: MutableMap<Int, MutableMap<String, String?>>? = null
 
     override fun pushScope() {
-        requireRoomForLevel()
+        requireRoomForLevels(1)
         scopeDepth++
+    }
+
+    override fun enterTreeLevels(count: Int) {
+        requireRoomForLevels(count)
+        argumentLevels += count
+    }
+
+    override fun exitTreeLevels(count: Int) {
+        argumentLevels -= count
     }
     override fun popScope() {
         commandValues?.let { restore(it, commandChanges) }
@@ -335,19 +346,21 @@ internal class ParseSession(
     /** Tree levels above the current parse position; at least [LEVELS_PER_FRAME] per parse frame. */
     private var levels = 0
 
-    /** Commands and scripts above the current parse position, each holding the argument it is in. */
+    /** Commands, scripts, optional arguments and delimiter bodies enclosing the current position. */
     private var argumentLevels = 0
 
     /**
      * Each scope (a group, an environment or one of its cells) and each command or script holding
-     * an argument puts a tree level above everything parsed inside it. A level that would reach
-     * [MAX_TREE_DEPTH] rejects the formula now, before the parser recurses any deeper, rather than
-     * once the tree is built. A command that unwraps or discards its braced argument builds fewer
-     * levels than it is charged, but recurses as deep as one that keeps it, so it is held to the
-     * same depth.
+     * an argument puts a tree level above everything parsed inside it. Other constructs that parse
+     * children through their own entry points (optional bracketed arguments, `\left...\right`,
+     * `\substack`, `\ce`, cell-wrapped environments) charge their levels with [enterTreeLevels].
+     * A level that would leave no room for the next node rejects the formula now, before the
+     * parser recurses any deeper, rather than once the tree is built. A command that unwraps or
+     * discards its braced argument builds fewer levels than it is charged, but recurses as deep as
+     * one that keeps it, so it is held to the same depth.
      */
-    private fun requireRoomForLevel() {
-        if (scopeDepth + argumentLevels + 1 >= MAX_TREE_DEPTH) throw NestingTooDeep()
+    private fun requireRoomForLevels(levels: Int) {
+        if (scopeDepth + argumentLevels + levels + 1 >= MAX_TREE_DEPTH) throw NestingTooDeep()
     }
 
     /**
@@ -825,7 +838,7 @@ internal class ParseSession(
         tokenStream.skipWhitespace()
         val token = tokenStream.peekRequiredToken() ?: return null
         if (token.isScopeCloser()) return null
-        requireRoomForLevel()
+        requireRoomForLevels(1)
         argumentLevels++
         try {
             return when (token) {

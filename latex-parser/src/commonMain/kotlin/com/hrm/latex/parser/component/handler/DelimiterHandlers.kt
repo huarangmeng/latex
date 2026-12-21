@@ -24,6 +24,7 @@ package com.hrm.latex.parser.component.handler
 
 import com.hrm.latex.parser.component.LatexTokenStream
 import com.hrm.latex.parser.component.isScopeCloser
+import com.hrm.latex.parser.component.withTreeLevels
 import com.hrm.latex.parser.model.LatexNode
 import com.hrm.latex.parser.tokenizer.LatexToken
 
@@ -75,13 +76,16 @@ internal fun CommandRegistry.installDelimiterHandlers() {
         }
 
         val content = mutableListOf<LatexNode>()
-        while (!stream.isEOF() && !stream.peek().isScopeCloser()) {
-            if (stream.peek() is LatexToken.Command && (stream.peek() as LatexToken.Command).name == "right") {
-                break
-            }
-            val node = ctx.parseExpression()
-            if (node != null) {
-                content.add(node)
+        // \left...\right 的内容挂在 Delimited 节点下面。
+        ctx.withTreeLevels(1) {
+            while (!stream.isEOF() && !stream.peek().isScopeCloser()) {
+                if (stream.peek() is LatexToken.Command && (stream.peek() as LatexToken.Command).name == "right") {
+                    break
+                }
+                val node = ctx.parseExpression()
+                if (node != null) {
+                    content.add(node)
+                }
             }
         }
 

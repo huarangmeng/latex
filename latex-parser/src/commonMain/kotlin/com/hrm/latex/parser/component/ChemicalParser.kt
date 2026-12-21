@@ -46,7 +46,9 @@ internal class ChemicalParser(private val context: LatexParserContext) {
         val grouped = tokenStream.peekRequiredToken() is LatexToken.LeftBrace
         if (grouped) tokenStream.advance()
         // 保留未加花括号时只取一个化学片段的行为。
-        val content = parseChemicalContent(singleToken = !grouped)
+        val content = context.withTreeLevels(1) {
+            parseChemicalContent(singleToken = !grouped)
+        }
         if (grouped) {
             tokenStream.consumeClosing { it is LatexToken.RightBrace }
         }

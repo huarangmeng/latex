@@ -364,30 +364,33 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
         val rowGaps = mutableListOf<LatexNode.RowGap?>()
         var currentLine = mutableListOf<LatexNode>()
 
-        while (!tokenStream.isEOF() && !tokenStream.peek().isScopeCloser()) {
-            if ((tokenStream.peek() as? LatexToken.Command)?.name.let { it == "cr" || it == "newline" }) {
-                if (currentLine.isNotEmpty()) {
-                    lines.add(LatexNode.Group(context.normalizeStyleDeclarations(currentLine)))
-                }
-                currentLine = mutableListOf()
-                tokenStream.advance()
-                rowGaps.add(null)
-                continue
-            }
-            when (tokenStream.peek()) {
-                is LatexToken.NewLine -> {
+        // 每行内容都包在 Group 里，比环境节点再深一层。
+        context.withTreeLevels(1) {
+            while (!tokenStream.isEOF() && !tokenStream.peek().isScopeCloser()) {
+                if ((tokenStream.peek() as? LatexToken.Command)?.name.let { it == "cr" || it == "newline" }) {
                     if (currentLine.isNotEmpty()) {
                         lines.add(LatexNode.Group(context.normalizeStyleDeclarations(currentLine)))
                     }
                     currentLine = mutableListOf()
                     tokenStream.advance()
-                    rowGaps.add(consumeOptionalRowSpacing())
+                    rowGaps.add(null)
+                    continue
                 }
+                when (tokenStream.peek()) {
+                    is LatexToken.NewLine -> {
+                        if (currentLine.isNotEmpty()) {
+                            lines.add(LatexNode.Group(context.normalizeStyleDeclarations(currentLine)))
+                        }
+                        currentLine = mutableListOf()
+                        tokenStream.advance()
+                        rowGaps.add(consumeOptionalRowSpacing())
+                    }
 
-                else -> {
-                    val node = context.parseExpression()
-                    if (node != null) {
-                        currentLine.add(node)
+                    else -> {
+                        val node = context.parseExpression()
+                        if (node != null) {
+                            currentLine.add(node)
+                        }
                     }
                 }
             }
@@ -427,28 +430,10 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
         var condition = mutableListOf<LatexNode>()
         var isCondition = false
 
-        while (!tokenStream.isEOF() && !tokenStream.peek().isScopeCloser()) {
-            if ((tokenStream.peek() as? LatexToken.Command)?.name.let { it == "cr" || it == "newline" }) {
-                if (expression.isNotEmpty()) {
-                    cases.add(
-                        LatexNode.Group(context.normalizeStyleDeclarations(expression)) to
-                            LatexNode.Group(context.normalizeStyleDeclarations(condition))
-                    )
-                }
-                expression = mutableListOf()
-                condition = mutableListOf()
-                isCondition = false
-                tokenStream.advance()
-                rowGaps.add(null)
-                continue
-            }
-            when (tokenStream.peek()) {
-                is LatexToken.Ampersand -> {
-                    isCondition = true
-                    tokenStream.advance()
-                }
-
-                is LatexToken.NewLine -> {
+        // cases 的表达式与条件都包在 Group 里，比环境节点再深一层。
+        context.withTreeLevels(1) {
+            while (!tokenStream.isEOF() && !tokenStream.peek().isScopeCloser()) {
+                if ((tokenStream.peek() as? LatexToken.Command)?.name.let { it == "cr" || it == "newline" }) {
                     if (expression.isNotEmpty()) {
                         cases.add(
                             LatexNode.Group(context.normalizeStyleDeclarations(expression)) to
@@ -459,16 +444,37 @@ internal class EnvironmentParser(private val context: LatexParserContext) {
                     condition = mutableListOf()
                     isCondition = false
                     tokenStream.advance()
-                    rowGaps.add(consumeOptionalRowSpacing())
+                    rowGaps.add(null)
+                    continue
                 }
+                when (tokenStream.peek()) {
+                    is LatexToken.Ampersand -> {
+                        isCondition = true
+                        tokenStream.advance()
+                    }
 
-                else -> {
-                    val node = context.parseExpression()
-                    if (node != null) {
-                        if (isCondition) {
-                            condition.add(node)
-                        } else {
-                            expression.add(node)
+                    is LatexToken.NewLine -> {
+                        if (expression.isNotEmpty()) {
+                            cases.add(
+                                LatexNode.Group(context.normalizeStyleDeclarations(expression)) to
+                                    LatexNode.Group(context.normalizeStyleDeclarations(condition))
+                            )
+                        }
+                        expression = mutableListOf()
+                        condition = mutableListOf()
+                        isCondition = false
+                        tokenStream.advance()
+                        rowGaps.add(consumeOptionalRowSpacing())
+                    }
+
+                    else -> {
+                        val node = context.parseExpression()
+                        if (node != null) {
+                            if (isCondition) {
+                                condition.add(node)
+                            } else {
+                                expression.add(node)
+                            }
                         }
                     }
                 }

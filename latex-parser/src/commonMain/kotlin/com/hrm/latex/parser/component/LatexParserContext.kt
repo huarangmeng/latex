@@ -79,6 +79,13 @@ internal interface LatexParserContext {
     val scopeDepth: Int
     fun pushScope()
     fun popScope()
+
+    /**
+     * Charges [count] tree levels above the content parsed until [exitTreeLevels], rejecting the
+     * formula before parsing recurses into a tree deeper than the accepted limit.
+     */
+    fun enterTreeLevels(count: Int)
+    fun exitTreeLevels(count: Int)
     fun defineEnvironment(environment: CustomEnvironment)
     fun defineColor(name: String, value: String)
 
@@ -99,4 +106,14 @@ internal interface LatexParserContext {
      * formula once the chain of scripts is longer than the tree limit, before anything walks it.
      */
     fun noteScriptWrap(base: LatexNode)
+}
+
+/** Charges [count] tree levels while [block] parses, restoring them on any exit. */
+internal inline fun <T> LatexParserContext.withTreeLevels(count: Int, block: () -> T): T {
+    enterTreeLevels(count)
+    return try {
+        block()
+    } finally {
+        exitTreeLevels(count)
+    }
 }
